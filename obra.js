@@ -7,15 +7,14 @@ const day=(n=0)=>{let d=new Date();d.setDate(d.getDate()+n);return new Date(+d-d
 const schemas={
  Campo:{TAG:1,Actividad:1,Disciplina:0,Sistema:0,Subsistema:0,IWP:0,Paquete:0,Construcción:'Pendiente|En ejecución|Completa',Calidad:'Pendiente|En proceso de carga en SC|Finalizada',Inspección:'Pendiente|Realizada|Observada',Smart:'Pendiente|Pendiente de firma|Cargado|Firmado',ITR:0,Worley:'Pendiente|Verificado|Observado'},
  Documentos:{TAG:0,Código:1,Título:1,Tipo:'Procedimiento|Instructivo|PIE/ITP|Plan de calidad|RFI|NCR|PNC|Plano|Otro',Revisión:1,Estado:'No enviado|En revisión|Aprobado|Aprobado con comentarios|Rechazado|Respondido|Cerrado|Sin estado',Envío:'date',Respuesta:'date',InEight:0,Transmittal:0,Comentarios:0},
- Equipos:{TAG:1,Paquete:0,Recepción:'date',Remito:0,'Packing list':0,IOM:0,Ubicación:0,Estado:'Pendiente|Recibido|Con observaciones|Preservado|Entregado',Intervención:0,'Último control':'date'},
  Cierre:{Sistema:1,Subsistema:1,Tipo:'Dossier|MC|RFC|RFSU|Acta',Número:1,Estado:'Pendiente|En preparación|Presentado|Observado|Firmado',Fecha:'date',Enlace:'url'},
  Punch:{TAG:1,Punch:1,Acción:1},
  ITR:{TAG:1,Registro:1,Resultado:'Pendiente|Aceptado|Observado|Rechazado',Fecha:'date'}
 };
-for(const [k,s] of Object.entries(schemas))Object.assign(s,{Responsable:0,[k==='Equipos'?'Próximo control':'Vencimiento']:'date',Observaciones:0});
+for(const s of Object.values(schemas))Object.assign(s,{Responsable:0,Vencimiento:'date',Observaciones:0});
 const groups={
  Inicio:['Resumen','Ficha TAG','Buscar','Indicadores'],
- Calidad:['Matriz',...(pid==='rio-tinto-cm6003'?['Avance RC']:[]),'Campo','ITR','Documentos','Equipos','Nuevo registro','Excel'],
+ Calidad:['Matriz',...(pid==='rio-tinto-cm6003'?['Avance RC']:[]),'Campo','ITR','Documentos','Nuevo registro','Excel'],
  Piping:['Seguimiento','Trazabilidad'],
  Precomisionado:['Matriz','ITR','Nuevo registro','Excel'],
  'Punch List':['Pendientes','Punch'],
@@ -25,7 +24,7 @@ const groups={
 };
 if(pid==='rio-tinto-cm6003')groups.Piping.unshift('Juntas y spools','Pulgadas previstas');
 const native={'Matriz':'control','Indicadores':'#flecapCompletionBtn','Nuevo registro':'@newrecord','Excel':'@excel','Seguimiento':'#flecapPipingQualityBtn','Trazabilidad':'#flecapTraceabilityBtn','Pendientes':'punch','Sistemas / Actas':'subactas','Informe de avance':'reportes','Maestro':'maestro','Historial':'auditoria','Usuarios':'@users','Configuración':'@config','Mantenimiento':'@maintenance'};
-const titles={Campo:'Construcción y Calidad',Punch:'Evidencias de Punch',ITR:'Inspecciones por TAG',Equipos:'Recepción y preservación',Cierre:'Dossiers y actas'};
+const titles={Campo:'Construcción y Calidad',Punch:'Evidencias de Punch',ITR:'Inspecciones por TAG',Cierre:'Dossiers y actas'};
 const dlg=document.createElement('dialog');dlg.id='fcPanel';document.body.append(dlg);
 let view,group,rows=[],filtered=[],stamp='',generation=0,dirty=false,busy=false,scope,access={},user='',page=0;
 const filters={},admin=()=>window.PECOM_ROLE==='admin',sb=()=>window.PECOM_SUPABASE;
@@ -61,7 +60,7 @@ function punchLinks(){
 let dateFrom=day(-6),dateTo=day();
 const matrixGroup=()=>mod()==='quality'?'Calidad':'Precomisionado';
 function shortcuts(g,items){
- return items.filter(t=>t!==view||!dlg.open).filter(t=>t!=='Nuevo registro'||access[mod()]==='edit').map(t=>button(({Campo:'Actividades por TAG',ITR:'ITR',Equipos:'Equipos',Punch:'Evidencias',Buscar:'Buscar',Resumen:'Inicio','Juntas y spools':'Juntas y spools','Parte diario':'Por fecha'})[t]||titles[t]||t,'tab'+t)).join('')
+ return items.filter(t=>t!==view||!dlg.open).filter(t=>t!=='Nuevo registro'||access[mod()]==='edit').map(t=>button(({Campo:'Actividades por TAG',ITR:'ITR',Punch:'Evidencias',Buscar:'Buscar',Resumen:'Inicio','Juntas y spools':'Juntas y spools','Parte diario':'Por fecha'})[t]||titles[t]||t,'tab'+t)).join('')
 }
 function compactHeader(){
  const sets={Inicio:['Resumen','Buscar','Indicadores'],Calidad:['Matriz','Avance RC','ITR','Campo'],Precomisionado:['Matriz','ITR'],Informes:['Parte diario',smartQuality()?'Informe ejecutivo':'Informe de avance','Dossier']};
@@ -82,6 +81,7 @@ async function readAll(table='fc_obra',photos=false,kind=null){
  guard();
  if(seq!==generation||owner!==user||scope!==moduleName)throw Error('Consulta cancelada');
  let query=sb().from(table).select(photos?'*':'id,kind,data,version,updated_at,author').eq('project_id',pid).eq('module',moduleName);
+ if(table==='fc_obra'&&!kind)query=query.neq('kind','Equipos');
  if(kind)query=query.eq('kind',kind);
  const r=await query.order('id').order('version').range(i,i+(photos?9:999));
  if(seq!==generation||owner!==user||scope!==moduleName)throw Error('Consulta cancelada');
@@ -107,7 +107,7 @@ async function open(g,t){
  header();
  if(compact&&g==='Administración'&&view===g){id('fcBody').textContent='Seleccioná una herramienta de administración.';return}
  if(view===g){
- const explain={'Calidad':'Matriz de registros, inspecciones, seguimiento documental y preservación por TAG.',Precomisionado:'Registros y pruebas por sistema y subsistema.',Piping:'Seguimiento por línea, pulgadas y curva S. Trazabilidad por junta e isométrico.','Punch List':'Abrí Pendientes para gestionar los Punch A, B y C. Vinculá el registro fotográfico en Evidencias de Punch.','Sistemas y cierre':'Seguimiento de dossiers, actas RFC y RFSU.',Informes:'Los cortes diarios y semanales muestran la última actualización de los registros de seguimiento.',Administración:'Gestión de permisos, maestros y respaldos del módulo activo.'};
+ const explain={'Calidad':'Matriz de registros, inspecciones y seguimiento documental por TAG.',Precomisionado:'Registros y pruebas por sistema y subsistema.',Piping:'Seguimiento por línea, pulgadas y curva S. Trazabilidad por junta e isométrico.','Punch List':'Abrí Pendientes para gestionar los Punch A, B y C. Vinculá el registro fotográfico en Evidencias de Punch.','Sistemas y cierre':'Seguimiento de dossiers, actas RFC y RFSU.',Informes:'Los cortes diarios y semanales muestran la última actualización de los registros de seguimiento.',Administración:'Gestión de permisos, maestros y respaldos del módulo activo.'};
  id('fcBody').textContent=pipingError&&g==='Piping'?pipingError:explain[g];return}
  if(view==='Pulgadas previstas'){
  const body=id('fcBody');body.textContent='Consultando cómputo…';
@@ -130,7 +130,7 @@ async function open(g,t){
  guard();
  const smart=smartQuality();
  const onlySC=smart&&['Informe ejecutivo','Avance RC','ITR'].includes(view);
- const needSC=smart&&!['Respaldo','Documentos','Equipos','Punch'].includes(view);
+ const needSC=smart&&!['Respaldo','Documentos','Punch'].includes(view);
  const kind=Object.hasOwn(schemas,view)?view:null;
  const [base,sc]=await Promise.all([
   onlySC?[]:readAll('fc_obra',false,kind),
@@ -149,7 +149,7 @@ async function open(g,t){
  render()
  }catch(e){if(seq===generation){error(e);id('fcBody').innerHTML=button('Reintentar','reload')}}
 }
-const due=d=>d.Vencimiento||d['Próximo control'];
+const due=d=>d.Vencimiento;
 function alertOf(d){
  if(d.Calidad==='Sin verificar')return 'Revisar vínculo Smart';
  if(d.Construcción==='Completa'&&d.Calidad!=='Finalizada')return 'Falta liberación';
@@ -462,7 +462,7 @@ function compactMenu(bar){
  const quality=access.quality&&access.quality!=='none';
  const links=[['Inicio','Inicio','Resumen'],['Matriz',matrixGroup(),'Matriz'],...(quality?[['Piping','Piping','Juntas y spools']]:[]),['Punch List','Punch List','Pendientes'],['Sistemas y cierre','Sistemas y cierre','Preparación de entrega'],['Informes','Informes','Parte diario']];
  const link=([label,g,t])=>'<button type="button" data-fc="route" data-group="'+esc(g)+'" data-view="'+esc(t)+'">'+esc(label)+'</button>';
- bar.innerHTML=link(['⌕  Buscar TAG, línea o documento','Inicio','Buscar'])+'<nav style="display:grid;gap:4px" aria-label="Secciones">'+links.map(link).join('')+'</nav>'+(quality||admin()?'<details><summary style="padding:12px;cursor:pointer">Herramientas</summary><div style="display:grid">'+(quality?link(['Documentos','Calidad','Documentos'])+link(['Recepción y preservación','Calidad','Equipos']):'')+(admin()?link(['⚙ Administración','Administración','']):'')+'</div></details>':'');
+ bar.innerHTML=link(['⌕  Buscar TAG, línea o documento','Inicio','Buscar'])+'<nav style="display:grid;gap:4px" aria-label="Secciones">'+links.map(link).join('')+'</nav>'+(quality||admin()?'<details><summary style="padding:12px;cursor:pointer">Herramientas</summary><div style="display:grid">'+(quality?link(['Documentos','Calidad','Documentos']):'')+(admin()?link(['⚙ Administración','Administración','']):'')+'</div></details>':'');
  bar.onclick=e=>{
   const b=e.target.closest('[data-group]');if(!b)return;
   const g=b.dataset.group;
