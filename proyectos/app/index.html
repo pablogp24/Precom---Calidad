@@ -1486,7 +1486,7 @@ window.FLECAP_RELEASE_STARTUP_GATE=release;
 })();
 </script>
 <!-- FLECAP visible traceability release 2026-10-01-r2 -->
-</head>
+<script src="/piping.js?v=21"></script></head>
 <body>
 <div id="flecapStartupSplash" aria-live="polite">
   <div class="flecap-splash-card">
@@ -6826,6 +6826,7 @@ function applyPecomRole(role){
       text.includes("configuración");
 
     const safeViewer =
+      el.closest("#fcMenu") || (el.closest("#fcPanel") && (el.id==="fcFind" || (el.dataset.fc && el.dataset.fc!=="new" && el.dataset.fc!=="backup"))) ||
       el.closest("#cloudLogin") || el.closest("#cloudLoginOverlay") ||
       el.hasAttribute("data-close") ||
       /* Solo lectura puede navegar e interactuar con controles de consulta. */
@@ -9596,13 +9597,13 @@ html.pecom-light .reg.present{background:#f3f8fd!important}
      try{
       var ident=JSON.parse(localStorage.getItem('flecap_project_identity_v1')||'{}');
       var company=String(ident.company||'PECOM').trim();
-      var project=String(ident.project||'Matriz ODV-ALVS').trim().replace(/\s*[·\-]?\s*(Calidad|Precomisionado)\s*$/i,'').trim();
-      project=(project||'Matriz ODV-ALVS')+' '+reportModName;
+      var project=String(ident.project||localStorage.getItem('flecap_active_project_v1')||'Obra').trim().replace(/\s*[·\-]?\s*(Calidad|Precomisionado)\s*$/i,'').trim();
+      project=(project||localStorage.getItem('flecap_active_project_v1')||'Obra')+' '+reportModName;
       el('reportProjectName').textContent=company+' · '+project;
       if(el('reportPage2Project'))el('reportPage2Project').textContent=company+' · '+project+'\nPágina 2 de 2';
      }catch(e){
-      el('reportProjectName').textContent='PECOM · Matriz ODV-ALVS '+reportModName;
-      if(el('reportPage2Project'))el('reportPage2Project').textContent='PECOM · Matriz ODV-ALVS '+reportModName+'\nPágina 2 de 2';
+      el('reportProjectName').textContent=(localStorage.getItem('flecap_active_project_v1')||'Obra')+' '+reportModName;
+      if(el('reportPage2Project'))el('reportPage2Project').textContent=(localStorage.getItem('flecap_active_project_v1')||'Obra')+' '+reportModName+'\nPágina 2 de 2';
      }
     }
    el('rptOverallPct').textContent=d.overall+'%';
@@ -10677,14 +10678,14 @@ html:not(.pecom-light) #flecapMaintenanceBanner{background:#3f2b0b;color:#fff3c4
  function punchBars(x){var max=Math.max(1,x.A||0,x.B||0,x.C||0);return ['A','B','C'].map(function(k,i){var w=Math.round((x[k]||0)*100/max);return '<div class="fx-bar" style="grid-template-columns:28mm 1fr 8mm"><span>Categoría '+k+'</span><div class="fx-track"><div class="fx-fill '+(i===1?'orange':i===2?'blue':'')+'" style="width:'+w+'%"></div></div><b>'+(x[k]||0)+'</b></div>'}).join('')}
  function punchDisciplineTable(groups){var names=Object.keys(groups||{}).sort(function(a,b){var ga=groups[a],gb=groups[b];return (gb.open.total+gb.closed.total)-(ga.open.total+ga.closed.total)||a.localeCompare(b)}),sum={oa:0,ob:0,oc:0,ot:0,ca:0,cb:0,cc:0,ct:0};var rows=names.map(function(name){var g=groups[name];sum.oa+=g.open.A;sum.ob+=g.open.B;sum.oc+=g.open.C;sum.ot+=g.open.total;sum.ca+=g.closed.A;sum.cb+=g.closed.B;sum.cc+=g.closed.C;sum.ct+=g.closed.total;return '<tr><td>'+esc(name)+'</td><td>'+g.open.A+'</td><td>'+g.open.B+'</td><td>'+g.open.C+'</td><td><b>'+g.open.total+'</b></td><td>'+g.closed.A+'</td><td>'+g.closed.B+'</td><td>'+g.closed.C+'</td><td><b>'+g.closed.total+'</b></td></tr>'}).join('');if(!rows)rows='<tr><td colspan="9">No hay Punch cargados.</td></tr>';return '<section class="fx-panel fx-punch-hierarchy"><h2>Punch abiertos y cerrados por disciplina y categoría</h2><table><thead><tr><th rowspan="2">Disciplina</th><th colspan="4" class="open">Abiertos</th><th colspan="4" class="closed">Cerrados</th></tr><tr><th>A</th><th>B</th><th>C</th><th>Total</th><th>A</th><th>B</th><th>C</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><th>Total general</th><th>'+sum.oa+'</th><th>'+sum.ob+'</th><th>'+sum.oc+'</th><th>'+sum.ot+'</th><th>'+sum.ca+'</th><th>'+sum.cb+'</th><th>'+sum.cc+'</th><th>'+sum.ct+'</th></tr></tfoot></table></section>'}
  function donut(parts,total,label){var sum=parts.reduce(function(a,x){return a+x.v},0),at=0,stops=[];parts.forEach(function(x){var to=sum?at+x.v*100/sum:at;stops.push(x.c+' '+at+'% '+to+'%');at=to});var bg=sum?'conic-gradient('+stops.join(',')+')':'#e6edf2';return '<div class="fx-donut" style="background:'+bg+'"><div class="fx-hole"><span><b>'+total+'</b>'+label+'</span></div></div><div class="fx-legend">'+parts.map(function(x){return '<div><span><i class="fx-dot" style="background:'+x.c+'"></i>'+esc(x.n)+'</span><b>'+x.v+'</b></div>'}).join('')+'</div>'}
- function identity(){try{var x=JSON.parse(localStorage.getItem('flecap_project_identity_v1')||'{}');return {company:String(x.company||'PECOM'),project:String(x.project||'Matriz ODV-ALVS')}}catch(e){return {company:'PECOM',project:'Matriz ODV-ALVS'}}}
+ function identity(){try{var x=JSON.parse(localStorage.getItem('flecap_project_identity_v1')||'{}');return {company:String(x.company||'PECOM'),project:String(x.project||localStorage.getItem('flecap_active_project_v1')||'Obra')}}catch(e){return {company:'PECOM',project:'Matriz ODV-ALVS'}}}
  function reportModule(){var m=document.body.getAttribute('data-flecap-module')==='precom'?'precom':'quality';return {key:m,name:m==='precom'?'Precomisionado':'Calidad',title:m==='precom'?'INFORME DE AVANCE DE PRECOMISIONADO':'INFORME DE AVANCE DE CALIDAD'} }
  function build(){
   if(typeof window.generateProgressReport==='function')window.generateProgressReport();
   var d=window.__FLECAP_EXECUTIVE_REPORT_DATA;if(!d)return;
   var old=document.getElementById('flecapExactPrintReport');if(old)old.remove();
   var id=identity(),date=new Date().toLocaleDateString('es-AR'),mod=reportModule();
-  id.project=String(id.project||'Matriz ODV-ALVS').replace(/\s*[·\-]?\s*(Calidad|Precomisionado)\s*$/i,'').trim()+' '+mod.name;
+  id.project=String(id.project||localStorage.getItem('flecap_active_project_v1')||'Obra').replace(/\s*[·\-]?\s*(Calidad|Precomisionado)\s*$/i,'').trim()+' '+mod.name;
   var disc=Object.keys(d.disciplines||{}).map(function(k){var x=d.disciplines[k];return {n:k,total:x.total||0,done:x.done||0,realized:x.realized||0,presented:x.presented||0,pending:x.pending||0,p:pct(x.done,x.total)}}).sort(function(a,b){return b.p-a.p||a.n.localeCompare(b.n)});
   var systems=Object.keys(d.systems||{}).map(function(k){var x=d.systems[k];return {n:k,total:x.total,done:x.done,p:pct(x.done,x.total)}}).sort(function(a,b){return b.p-a.p||a.n.localeCompare(b.n)});
   var best=systems.slice(0,6),attention=disc.filter(function(x){return x.p<10}).map(function(x){return x.n}).join(', ')||'Sin alertas críticas';
@@ -11189,7 +11190,7 @@ html.pecom-light .fpc-title h2{color:#102a43}html.pecom-light .fpc-title p{color
   }catch(e){console.warn('FLECAP: no se pudieron refrescar permisos de módulo',e)}
   return false;
  }
- async function selectModule(m){
+ window.fcSelectModule=selectModule; async function selectModule(m){
   m=m==='precom'?'precom':'quality';var previous=document.body.getAttribute('data-flecap-module')||'quality';
   // Antes de bloquear el cambio, relee los permisos de la obra desde Supabase.
   // Esto evita que un usuario recién autorizado siga viendo permisos viejos en memoria/localStorage.
@@ -13902,7 +13903,7 @@ html.pecom-light .fx-stat{background:#fff;border-color:#c7d9e2;box-shadow:0 6px 
   excel:['Nuevo registro / Excel','Importación, validación y actualización controlada de datos','Excel'],
   auditoria:['Historial y auditoría','Trazabilidad de cambios, usuarios y actividad del proyecto','Auditoría']
  };
- var nav=[['flecapExecutiveState','Estado'],['control','Matriz'],['pipingQuality','Seguimiento de Piping'],['punch','Punch'],['flecapPrecomHome','Sistemas / Actas'],['reportes','Informes'],['maestro','Maestro']];
+ var nav=[['flecapExecutiveState','Estado'],['control','Matriz'],['pipingQuality','Seguimiento de Piping'],['punch','Punch'],['flecapPrecomHome','Sistemas / Actas'],['reportes','Informes']];
  function activeProject(){try{var x=JSON.parse(localStorage.getItem('flecap_project_identity_v1')||'{}');return x.project||'Obra activa'}catch(e){return'Obra activa'}}
  function moduleName(){return document.body.getAttribute('data-flecap-module')==='precom'?'Precom':'Calidad'}
  function go(id){if(id==='flecapExecutiveState'&&window.FLECAP_OPEN_EXECUTIVE_STATE)return window.FLECAP_OPEN_EXECUTIVE_STATE();if(id==='pipingQuality'&&window.FLECAP_OPEN_PIPING_QUALITY)return window.FLECAP_OPEN_PIPING_QUALITY();if(id==='flecapPrecomHome'&&window.FLECAP_OPEN_PRECOM_HOME)return window.FLECAP_OPEN_PRECOM_HOME();var b=document.querySelector('#nav [data-page="'+id+'"],#flecapModernSidebar [data-go="'+id+'"]');if(b)b.click()}
@@ -14278,7 +14279,7 @@ function validWeldDate(v){var z=String(v==null?'':v).trim(),n=norm(z);return !!(
 function weldDate(r){return r.__traceWeldDate!=null&&String(r.__traceWeldDate).trim()?String(r.__traceWeldDate).trim():val(r,'date')}
 function jointClass(r){var c=String(r.__class||'').trim().toUpperCase();if(c==='FW'||c==='FFW')return c;return String(r.__type||val(r,'type')||'').trim().toUpperCase()}
 function weldable(r){return /^(BW|SW|FW|FFW|SOCKET|BUTT)/.test(jointClass(r))}
-function diaNum(r){var raw=String(r.__traceDia!=null?r.__traceDia:val(r,'dia')).replace(',','.');var m=raw.match(/\d+(?:\.\d+)?/),n=m?parseFloat(m[0]):0;return isFinite(n)?n:0}
+function diaNum(r){return window.fcInches(r.__traceDia??r.__dia??val(r,'dia'))}
 function traceHeaderIndex(ws){
  var rg=XLSX.utils.decode_range(ws['!ref']||'A1:A1');
  for(var r=rg.s.r;r<=Math.min(rg.e.r,35);r++){
@@ -14431,7 +14432,7 @@ function renderCharts(){
   }
   var d=new Date(z);return isNaN(d)?null:new Date(d.getFullYear(),d.getMonth(),d.getDate())
  }
- function fmt(v){return (Math.round(Number(v||0)*10)/10).toLocaleString('es-AR',{maximumFractionDigits:1})}
+ function fmt(v){return (Math.round(Number(v||0)*1000)/1000).toLocaleString('es-AR',{maximumFractionDigits:3})}
  function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
  /* El plan de referencia es el mismo de la Curva S del panel de pulgadas:
    núcleo compartido (flecap-weld-plan-sync-v1), sin copias locales. */
@@ -14524,7 +14525,7 @@ function renderCharts(){
  box.innerHTML=
  '<div class="ftr-s-dashboard-head">'+
    '<div class="ftr-s-maininfo"><div class="ftr-s-kpis"><div><span>Avance real</span><b>'+fmt(last.pct)+'%</b></div><div><span>Pulgadas soldadas</span><b>'+fmt(last.inch)+'"</b></div><div><span>Pulgadas previstas</span><b>'+fmt(totalIn)+'"</b></div></div>'+
-   '<div class="ftr-weld-toggle-box"><span>Incluir en el cálculo:</span><label><input type="checkbox" checked disabled> <b>SW</b> <small>(siempre)</small></label><label><input id="ftrIncludeFW" type="checkbox" '+(fwOn?'checked':'')+'> <b>FW</b></label><label><input id="ftrIncludeFFW" type="checkbox" '+(ffwOn?'checked':'')+'> <b>FFW</b></label></div></div>'+
+   '<div class="ftr-weld-toggle-box"><span>Criterio de cálculo</span><label><input type="checkbox" checked disabled> <b>SW</b> <small>(siempre)</small></label><label><input disabled id="ftrIncludeFW" type="checkbox" '+(fwOn?'checked':'')+'> <b>FW</b></label><label><input disabled id="ftrIncludeFFW" type="checkbox" '+(ffwOn?'checked':'')+'> <b>FFW</b></label></div></div>'+
    '<label class="ftr-end-date"><span>Fecha fin de construcción</span><input id="ftrConstructionEndDate" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/AAAA" value="'+finish.toLocaleDateString('es-AR')+'"></label>'+
    '<div class="ftr-days-left"><span>Días restantes</span><b>'+remaining+'</b></div>'+
  '</div>'+
@@ -14767,7 +14768,7 @@ if(!window.__FLECAP_SCURVE_V1_DISABLED__){(function(){
     });
     return {total:total,sold:sold,pending:Math.max(0,total-sold),pct:total?sold*100/total:0,series:series};
   }
-  function fmt(n){return (Math.round(Number(n||0)*10)/10).toLocaleString('es-AR',{maximumFractionDigits:1});}
+  function fmt(n){return (Math.round(Number(n||0)*1000)/1000).toLocaleString('es-AR',{maximumFractionDigits:3});}
   function findChartByTitle(rx){
     var heads=[].slice.call(document.querySelectorAll('h2,h3,h4,.ftd-chart-title,.chart-title'));
     for(var i=0;i<heads.length;i++){
@@ -15296,13 +15297,7 @@ window.FLECAP_STATES={
 };
 
 /* ── 2) PULGADAS DE SOLDADURA DESDE LA TRAZABILIDAD REAL ───────────── */
-function diaNum(v){
-  var s=String(v==null?'':v).trim().replace(/\s/g,'').replace(',','.');
-  var m=s.match(/-?\d+(?:\.\d+)?/);
-  if(!m)return 0;
-  var x=Number(m[0]);
-  return (isFinite(x)&&x>0&&x<80)?x:0;
-}
+function diaNum(v){return window.fcInches(v)}
 function jointClassOf(rec){
   var vals=[];
   ['__type','__class','type','__joint','joint'].forEach(function(k){
@@ -15364,8 +15359,8 @@ function traceRows(){
 }
 window.FLECAP_WELD_INCHES=function(opts){
   opts=opts||{};
-  var includeFW=!!opts.includeFW, includeFFW=!!opts.includeFFW;
-  var rows=traceRows(), total=0, sold=0, joints=0, soldJoints=0, byDay={}, fwTotal=0, fwSold=0, ffwTotal=0, ffwSold=0, perDay={};
+  var includeFW=false,includeFFW=false;
+  var rows=window.fcCombine(traceRows(),window.fcLive), total=0, sold=0, joints=0, soldJoints=0, byDay={}, fwTotal=0, fwSold=0, ffwTotal=0, ffwSold=0, perDay={};
   var missingTotal=0, missingSold=0; /* juntas soldables sin diámetro o sin fecha: no se inventan */
   rows.forEach(function(r){
     var jc=jointClassOf(r);
@@ -15387,31 +15382,19 @@ window.FLECAP_WELD_INCHES=function(opts){
     }else{missingSold++}
   });
   var days=Object.keys(byDay).sort();
-  var acc=0, series=days.map(function(k){acc+=byDay[k];return {date:k,daily:Math.round(byDay[k]*10)/10,acc:Math.round(acc*10)/10,pct:total?Math.round(acc*1000/total)/10:0}});
+  var acc=0, series=days.map(function(k){acc+=byDay[k];return {date:k,daily:Math.round(byDay[k]*1000)/1000,acc:Math.round(acc*1000)/1000,pct:total?Math.round(acc*1000/total)/10:0}});
   var today=new Date(),tk=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
   return {
-    total:Math.round(total*10)/10, sold:Math.round(sold*10)/10, pending:Math.round(Math.max(0,total-sold)*10)/10,
+    total:Math.round(total*1000)/1000, sold:Math.round(sold*1000)/1000, pending:Math.round(Math.max(0,total-sold)*1000)/1000,
     pct:total?Math.round(sold*1000/total)/10:0,
-    todaySold:Math.round((byDay[tk]||0)*10)/10,
+    todaySold:Math.round((byDay[tk]||0)*1000)/1000,
     joints:joints, soldJoints:soldJoints, missingDiameter:missingTotal, missingDate:missingSold,
     fwTotal:fwTotal, fwSold:fwSold, ffwTotal:ffwTotal, ffwSold:ffwSold,
     series:series, source:rows.length
   };
 };
 /* Estado previo de FW/FFW (persistente por obra) */
-window.FLECAP_FWFFW_PREF={
-  get:function(){
-    try{
-      var raw=JSON.parse(localStorage.getItem('flecap_fwffw_v1::'+pid())||'null');
-      if(raw&&typeof raw==='object')return {fw:!!raw.fw,ffw:!!raw.ffw};
-    }catch(e){}
-    return {fw:false,ffw:false}; /* por defecto EXCLUIDAS */
-  },
-  set:function(v){
-    try{localStorage.setItem('flecap_fwffw_v1::'+pid(),JSON.stringify({fw:!!v.fw,ffw:!!v.ffw,ts:Date.now()}))}catch(e){}
-  }
-};
-
+window.FLECAP_FWFFW_PREF={get:()=>({fw:false,ffw:false}),set:()=>{}};
 /* ── 3) SPOOLS DESDE LA TRAZABILIDAD (separado del avance de soldadura) ── */
 function normSpoolId(v){
   var s=String(v==null?'':v).replace(/\u00a0/g,' ').trim().toUpperCase().replace(/^SPOOL\s*[-_:]?\s*/,'').replace(/^SP\s*[-_:]?\s*/,'').replace(/\s+/g,'');
@@ -15425,13 +15408,13 @@ function normLine(v){
 }
 /* ── 3bis) LÍNEAS DESDE LA MISMA MATRIZ (única fuente) ────────────── */
 window.FLECAP_LINES=function(){
-  var rows=traceRows(), lines={};
+  var rows=window.fcCombine(traceRows(),window.fcLive), lines={};
   rows.forEach(function(r){
     var ln=String(r.__line||r.line||'').trim();if(!ln)return;
     var L=lines[ln]||(lines[ln]={name:ln,spools:{},swTotal:0,swDone:0,inchTotal:0,inchDone:0});
     var dia=diaNum(r.__dia||r.dia||r.diameter);
     var wd=parseWeldDate(r.__date||r.date||r.weldDate);
-    L.swTotal++;if(wd){L.swDone++;L.inchDone+=dia}
+    if(/^(FW|FFW)$/.test(jointClassOf(r)))return;L.swTotal++;if(wd){L.swDone++;L.inchDone+=dia}
     L.inchTotal+=dia;
     var sid=normSpoolId(r.__spool||r.spool);
     if(sid&&sid!=='-'){
@@ -15453,19 +15436,19 @@ window.FLECAP_LINES=function(){
     var sent=ids.filter(function(id){return L.spools[id].sent}).length;
     out.push({line:L.name,spools:ids.length,complete:done,partial:partial,painted:painted,sent:sent,
       swTotal:L.swTotal,swDone:L.swDone,
-      inchTotal:Math.round(L.inchTotal*10)/10,inchDone:Math.round(L.inchDone*10)/10,
+      inchTotal:Math.round(L.inchTotal*1000)/1000,inchDone:Math.round(L.inchDone*1000)/1000,
       pct:L.inchTotal?Math.round(L.inchDone*1000/L.inchTotal)/10:0});
   });
   return out;
 };
 window.FLECAP_SPOOL_STATS=function(){
-  var rows=traceRows(), all={}, done={}, sent={};
+  var rows=window.fcCombine(traceRows(),window.fcLive), all={}, done={}, sent={};
   var dm={};
   try{dm=JSON.parse(localStorage.getItem('flecap_piping_spool_dispatch::'+pid())||'{}')||{}}catch(e){}
   rows.forEach(function(r){
     var ln=normLine(r.__line||r.line||r.__iso||'');if(!ln)return;
     var sid=normSpoolId(r.__spool||r.spool);if(!sid||sid==='-')return;
-    var k=ln+'|||'+sid;all[k]=1;
+    var k=ln+'|||'+sid;all[k]=1;if(r.__dispatched)sent[k]=1;if(/^(FW|FFW)$/.test(jointClassOf(r)))return;
     if(parseWeldDate(r.__date||r.date)||String(r.__status||r.status||'').toUpperCase().match(/COMPLET|REALIZ|OK/))done[k]=1;
   });
   Object.keys(dm).forEach(function(lnRaw){
@@ -15475,6 +15458,7 @@ window.FLECAP_SPOOL_STATS=function(){
       if(rd[sidRaw]&&all[k])sent[k]=1;
     });
   });
+  (window.fcSpools||[]).forEach(function(r){var k=normLine(r.line_number)+'|||'+normSpoolId(r.spool_number);all[k]=1;if(r.sent_to_site===true)sent[k]=1;else if(r.sent_to_site===false)delete sent[k]});
   var total=Object.keys(all).length, sentCount=Object.keys(sent).length;
   return {total:total, sent:sentCount, pending:Math.max(0,total-sentCount), done:Object.keys(done).length,
           pct:total?Math.round(sentCount*1000/total)/10:0};
@@ -15574,7 +15558,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 'use strict';
 function q(id){return document.getElementById(id)}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function fmt(n){return (Math.round(Number(n||0)*10)/10).toLocaleString('es-AR',{maximumFractionDigits:1})}
+function fmt(n){return (Math.round(Number(n||0)*1000)/1000).toLocaleString('es-AR',{maximumFractionDigits:3})}
 function dash(v){return (v===null||v===undefined||isNaN(v))?'—':v}
 
 /* ── Panel de pulgadas + FW/FFW en Seguimiento de Piping ───────────── */
@@ -15595,7 +15579,7 @@ function renderInchesPanel(){
   var c=stats(),pr=pref();
   if(!c){p.innerHTML='<div style="grid-column:1/-1;color:#8eabba;font-size:12px">Importá la trazabilidad de soldadura (Seguimiento de Matriz) para calcular el avance por pulgadas.</div>';return}
   var boxes=[
-    ['PULGADAS TOTALES',fmt(c.total)+'"',c.joints+' juntas SW','accent-teal'],
+    ['PULGADAS TOTALES',fmt(c.total)+'"',c.joints+' juntas computables','accent-teal'],
     ['PULGADAS SOLDADAS',fmt(c.sold)+'"',c.soldJoints+' de '+c.joints+' juntas','accent-green'],
     ['PULGADAS PENDIENTES',fmt(c.pending)+'"',(c.missingDiameter?('· '+c.missingDiameter+' juntas sin diámetro'):'diámetro completo'),'accent-amber'],
     ['AVANCE POR PULGADAS',(c.total?fmt(c.pct)+'%':'—'),(pr.fw?'incluye FW':'excluye FW')+' · '+(pr.ffw?'incluye FFW':'excluye FFW'),'accent-blue'],
@@ -15611,10 +15595,10 @@ function renderInchesPanel(){
           '<div class="modern-kpi fpq-board-card accent-amber" style="min-width:0"><span>PENDIENTES DE DESPACHO</span><b>'+s.pending+'</b><small>gestión logística · no afecta avance de soldadura</small></div>';
   }
   html+='<div class="fpq-fwffw-toggle" style="grid-column:1/-1;display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px 12px;border:1px dashed #31566b;border-radius:9px;margin-top:2px">'+
-    '<b style="font-size:11px;letter-spacing:.6px;color:#a9c1cf">INCLUIR EN EL AVANCE POR PULGADAS:</b>'+
-    '<label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:12px"><input type="checkbox" id="flecapFwChk" '+(pr.fw?'checked':'')+'> <b>FW</b> <small style="color:#8eabba">('+c.fwSold+'/'+c.fwTotal+' soldadas)</small></label>'+
-    '<label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:12px"><input type="checkbox" id="flecapFfwChk" '+(pr.ffw?'checked':'')+'> <b>FFW</b> <small style="color:#8eabba">('+c.ffwSold+'/'+c.ffwTotal+' soldadas)</small></label>'+
-    '<small style="color:#8eabba">Por defecto FW y FFW quedan excluidas del avance por pulgadas.</small>'+
+    '<b style="font-size:11px;letter-spacing:.6px;color:#a9c1cf">JUNTAS EXCLUIDAS DEL CÓMPUTO</b>'+
+    '<label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:12px"><input type="checkbox" disabled id="flecapFwChk" '+(pr.fw?'checked':'')+'> <b>FW</b> <small style="color:#8eabba">('+c.fwSold+'/'+c.fwTotal+' soldadas)</small></label>'+
+    '<label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:12px"><input type="checkbox" disabled id="flecapFfwChk" '+(pr.ffw?'checked':'')+'> <b>FFW</b> <small style="color:#8eabba">('+c.ffwSold+'/'+c.ffwTotal+' soldadas)</small></label>'+
+    '<small style="color:#8eabba">FW y FFW quedan excluidas del avance por pulgadas.</small>'+
     '</div>';
   p.innerHTML=html;
   var fw=q('flecapFwChk'),ffw=q('flecapFfwChk');
@@ -16244,4 +16228,5 @@ ready(function(){
 })();
 </script>
 
+<link rel="stylesheet" href="/obra.css?v=21"><script src="/obra.js?v=21"></script>
 </body></html>

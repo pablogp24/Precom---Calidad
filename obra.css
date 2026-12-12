@@ -1,0 +1,39 @@
+#flecapModernSidebar .fm-menu.fcLegacy{display:none!important}
+#fcMenu{display:grid;gap:4px;overflow:auto;min-height:180px}
+#fcMenu button,#fcPanel button{font:600 14px/1.4 system-ui;cursor:pointer;padding:11px 14px;text-align:left;border:0;border-radius:8px;background:#103959;color:white}
+#fcMenu button{color:inherit;background:transparent;border-left:3px solid #1688b5}
+#fcMenu button:hover,#fcPanel button:hover,#fcPanel button[data-fc=new],#fcPanel form button:not([type]){background:#076998;color:white}
+#fcPanel{box-sizing:border-box;width:min(1240px,96vw);max-width:96vw;max-height:94dvh;padding:0 22px 22px;background:#f2f6fa;color:#143551;border:0;border-radius:16px;font:14px/1.5 system-ui;box-shadow:0 16px 90px #00182955}
+#fcPanel::backdrop{background:#001322bb}
+#fcPanel .fcHead{display:flex;justify-content:space-between;align-items:center;background:#092742;color:white;margin:0 -22px 14px;padding:17px 22px}
+#fcPanel h2,#fcPanel h3{margin:4px 0;color:inherit}
+#fcPanel .fcBar{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+#fcPanel .fcGrid,#fcPanel fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(208px,100%),1fr));gap:12px;border:none;padding:0;min-width:0;margin:16px 0}
+#fcPanel .fcGrid div{padding:14px;background:white;border-radius:10px;border-top:3px solid #09859b}
+#fcPanel strong{display:block;font-size:24px;color:#075c86}
+#fcPanel label{font:600 13px system-ui;color:#173954;display:block}
+#fcPanel :is(input,textarea,select){display:block;font:16px system-ui;background:white;color:#102b41;padding:10px;width:100%;border:1px solid #b2c8d8;border-radius:7px;box-sizing:border-box;margin-top:4px}
+#fcPanel input[type=search]{flex:1;min-width:min(100%,240px);margin:0}
+#fcPanel .fcScroll{overflow:auto;max-height:50vh}
+#fcPanel table{border-collapse:separate;border-spacing:0;width:100%;color:#153451}
+#fcPanel th,#fcPanel td{padding:9px;white-space:nowrap;border-bottom:1px solid #d5e1e9;text-align:left;background:white;color:#173954}
+#fcPanel th{position:sticky;top:0;z-index:2;background:#155577;color:white}
+#fcPanel tr>:first-child{position:sticky;left:0}
+#fcPanel tr>:nth-child(2){position:sticky;left:70px}
+#fcPanel th:nth-child(-n+2){z-index:3}
+#fcPanel iframe{width:100%;height:65dvh;border:none}
+#fcPhoto{max-width:100%;max-height:400px}
+#fcStatus{color:#375777}
+@media(max-width:650px){#fcPanel .fcBar button{font-size:13px;padding:10px}#fcPanel{padding:0 12px 15px}#fcPanel .fcHead{margin:0 -12px;padding:12px}#fcPanel tr>:nth-child(2){left:auto}}
+@media print{
+ body:has(#fcPanel[open])>*:not(#fcPanel){display:none!important}
+ body:has(#fcPanel[open]),#fcPanel[open],#fcPanel .fcScroll{position:static!important;overflow:visible!important;max-height:none!important;width:100%!important;margin:0!important;padding:0!important;box-shadow:none!important}
+ #fcPanel button,#fcPanel .fcBar{display:none!important}
+ #fcPanel th,#fcPanel td{position:static!important;font-size:8pt;white-space:normal;overflow-wrap:anywhere;padding:3px;color:black}
+ #fcPanel .fcHead{color:black;margin:0}
+}
+#fcDossier article{break-before:page;overflow-wrap:anywhere}
+#fcDossier img{max-width:95%;max-height:42vh}
+#fcMenu button{color:#d8ebfd}
+html.pecom-light #fcMenu button{color:#15415c}
+html.pecom-light #fcMenu button:hover{color:white}
