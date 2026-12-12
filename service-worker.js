@@ -6,8 +6,9 @@
    sirviendo con red primero y `cache:'no-store'`, de modo que con conexión
    nunca se entrega una versión anterior; el bump refresca de inmediato la
    copia precacheada que se usa sólo cuando no hay red. */
-const CACHE = 'flecap-matriz-unica-20261108-r9';
+const CACHE = 'flecap-matriz-unica-20261212-r10';
 const STATIC = [
+  './piping.js?v=21', './obra.js?v=21', './obra.css?v=21', './soldadura-rio-tinto.html', './rio-tinto-cm6003.html',
   './manifest.webmanifest',
   './portal-nuevo.html',
   './online-config.js',
@@ -21,7 +22,7 @@ self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(c => Promise.all(STATIC.map(u => c.add(u).catch(()=>null)))).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k=>k.startsWith('flecap-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
 });
 self.addEventListener('message', event => { if(event.data && event.data.type==='SKIP_WAITING') self.skipWaiting(); });
 
@@ -31,7 +32,7 @@ async function trim(cache) {
   try {
     const keys = await cache.keys();
     if (keys.length <= MAX_RUNTIME) return;
-    for (const k of keys.slice(0, keys.length - MAX_RUNTIME)) await cache.delete(k);
+    for (const k of keys.filter(r=>!STATIC.some(u=>new URL(u,location.href).pathname===new URL(r.url).pathname)).slice(0, keys.length - MAX_RUNTIME)) await cache.delete(k);
   } catch (e) {}
 }
 
