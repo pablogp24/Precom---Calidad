@@ -93,7 +93,7 @@ async function open(g,t){
  if(view==='Juntas y spools'){id('fcBody').innerHTML='<iframe title="Juntas y spools" src="/soldadura-rio-tinto.html?panel=1"></iframe>';return}
  const seq=generation;id('fcStatus').textContent='Actualizando registros…';
  try{
- guard();let result=await readAll();if(seq===generation&&scope==='quality'&&pid==='rio-tinto-cm6003'&&['ITR','Buscar'].includes(view)){const sc=await readAll('fc_sc_tasks');result.push(...sc.map(x=>({...x,sc:true})));}if(seq!==generation)return;guard();rows=result;stamp=new Date().toLocaleTimeString('es-AR');
+ guard();let result=await readAll();if(seq===generation&&scope==='quality'&&pid==='rio-tinto-cm6003'&&['ITR','Buscar','Resumen'].includes(view)){const sc=await readAll('fc_sc_tasks');for(const r of sc)r.data.Resultado=r.data['Estado SC']==='Closed'?'Realizado':'Pendiente';result.push(...sc.map(x=>({...x,sc:true})));}if(seq!==generation)return;guard();rows=smartQuality()?result.filter(r=>r.kind!=='ITR'||r.sc):result;stamp=new Date().toLocaleTimeString('es-AR');
  id('fcStatus').textContent='Última consulta · '+stamp+(pipingError?' · '+pipingError:'');
  if(view==='Respaldo'){id('fcBody').innerHTML='<p>Seguimiento de obra del módulo activo, con versiones y fotos.</p>'+button('Descargar JSON','backup');return}
  render()
@@ -112,9 +112,9 @@ function render(){
  const punch=(state.punches||[]).map(p=>({kind:'Pendiente',data:{TAG:p.tag,Punch:p.id,Clase:p.categoria,Descripción:p.descripcion,Estado:p.estado==='CERRADO'?'Cerrado':'Abierto',Responsable:p.responsable,Vencimiento:p.fecha_objetivo}}));
  if(view==='Resumen'){
  let f=rows.filter(r=>r.kind==='Campo'),c=f.filter(r=>r.data.Construcción==='Completa').length,l=f.filter(r=>r.data.Calidad==='Finalizada').length;
- const stats=progressForTags(state.tags||[]);
+ const tasks=rows.filter(r=>r.sc),stats=smartQuality()?{done:tasks.filter(r=>r.data['Estado SC']==='Closed').length,total:tasks.length}:progressForTags(state.tags||[]);
  const card=(k,v)=>'<div><strong>'+v+'</strong>'+k+'</div>';
- html='<div class="fcGrid">'+card('Registros realizados o presentados',stats.done+' / '+stats.total)+(scope==='quality'?card('Construcción completa',c+' / '+f.length)+card('Calidad finalizada',l+' / '+f.length)+card('Brecha de avance',f.length?((c-l)*100/f.length).toFixed(1)+' pp':'—'):'')+card('Punch abiertos',punch.filter(p=>p.data.Estado==='Abierto').length)+'</div><h3>Alertas del módulo</h3>';
+ html='<div class="fcGrid">'+card(smartQuality()?'Registros cerrados en Smart':'Registros realizados o presentados',stats.done+' / '+stats.total)+(scope==='quality'?card('Construcción completa',c+' / '+f.length)+card('Calidad finalizada',l+' / '+f.length)+card('Brecha de avance',f.length?((c-l)*100/f.length).toFixed(1)+' pp':'—'):'')+card('Punch abiertos',punch.filter(p=>p.data.Estado==='Abierto').length)+'</div><h3>Alertas del módulo</h3>';
  list=rows.concat(punch).filter(r=>alertOf(r.data))
  }else if(view==='Buscar'){
  list=rows.concat(punch,(state.tags||[]).map(t=>({kind:'Matriz',data:{TAG:t.tag,Descripción:t.descripcion,Sistema:t.sistema,Subsistema:t.subsistema}})));
@@ -126,7 +126,7 @@ function render(){
  html='<p>'+esc(start?start+' al '+day()+' · Última modificación por registro':'Corte al '+day()+' · Filtrá por sistema o TAG')+'</p>';
  }
  filtered=list;
- id('fcBody').innerHTML=html+'<div class="fcBar"><input type="search" id="fcFind" placeholder="TAG, línea, documento, responsable…" aria-label="Buscar" value="'+esc(filters[pid+scope+view])+'">'+(schemas[view]&&access[scope]==='edit'?button('Nuevo','new'):'')+button('Actualizar','reload')+button('Excel','xls')+button('Imprimir / PDF','print')+'</div><div id="fcResults"></div>';
+ id('fcBody').innerHTML=html+'<div class="fcBar"><input type="search" id="fcFind" placeholder="TAG, línea, documento, responsable…" aria-label="Buscar" value="'+esc(filters[pid+scope+view])+'">'+(schemas[view]&&!(smartQuality()&&view==='ITR')&&access[scope]==='edit'?button('Nuevo','new'):'')+button('Actualizar','reload')+button('Excel','xls')+button('Imprimir / PDF','print')+'</div><div id="fcResults"></div>';
  id('fcFind').oninput=()=>{page=0;filters[pid+scope+view]=id('fcFind').value;draw()};draw()
 }
 let selection=[];
@@ -258,6 +258,31 @@ function install(){
  bar.innerHTML=Object.keys(groups).filter(g=>g==='Administración'?admin():g==='Precomisionado'?access.precom!=='none':['Calidad','Piping'].includes(g)?access.quality!=='none':true).map(g=>button(g,'group')).join('');
  bar.onclick=e=>{if(e.target.dataset.fc)open(e.target.textContent).catch(e=>alert(e.message))};
  menu.before(bar);menu.classList.add('fcLegacy')
+}
+
+const smartQuality=()=>pid==='rio-tinto-cm6003'&&mod()==='quality';
+if(pid==='rio-tinto-cm6003'){
+ const originalApplicable=applicableMasters,originalInst=inst;
+ applicableMasters=function(t){
+  if(!smartQuality())return originalApplicable(t);
+  return state.masters.filter(m=>t.scIds?.[m.id]&&m.origen_columna===m.id);
+ };
+ inst=function(t,m){
+  if(!smartQuality()||!t.scIds?.[m.id])return originalInst(t,m);
+  return {tag:t.tag,master_id:m.id,estado:t.matriz[m.id]===1?'REALIZADO':'PENDIENTE',documento:t.scIds[m.id],fecha:'',responsable:'',observacion:'Smart Completions',checklist:{},tiene_adjunto:false,nombre_adjunto:''}
+ };
+ document.addEventListener('click',async e=>{
+  if(!smartQuality())return;
+  const el=e.target.closest('#control [data-record],#control [data-remove-record],#control [data-add-record]');
+  if(!el)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(!el.dataset.record){alert('Las asignaciones de Calidad se administran en Smart Completions.');return}
+  const [tag,model]=el.dataset.record.split('|||');
+  const task=state.tags.find(t=>t.tag===tag)?.scIds?.[model];
+  if(!task)return;
+  filters[pid+'qualityITR']=task;
+  try{await open('Calidad','ITR')}catch(err){alert(err.message)}
+ },true);
 }
 setInterval(install,1400);install();
 })();
