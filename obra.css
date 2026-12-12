@@ -58,3 +58,19 @@ html.pecom-light #fcMenu button:hover{color:white}
  #fcPanel #fcBody:has(> iframe){flex:1 0 45dvh;display:flex}
  #fcPanel #fcBody > iframe{height:auto;flex:1;min-width:0}
 }
+
+#fcPanel .fcItem{display:flex;align-items:center;flex-wrap:wrap;gap:10px;border-bottom:1px solid #adc2cb;padding:12px 0;overflow-wrap:anywhere}
+#fcPanel .fcItem button{margin-left:auto}
+#fcPanel #fcChoices{display:flex;flex-wrap:wrap;gap:6px}
+#fcPanel #fcChoices button{overflow-wrap:anywhere}
+#fcPanel #fcTagQuery{width:min(100%,440px);min-height:46px;font-size:16px;min-width:0;box-sizing:border-box}
+#fcPanel td:last-child{white-space:pre-line;overflow-wrap:anywhere}
+#fcPanel #fcForm label[hidden]{display:none!important}
+#fcMenu [data-fc=quick]{background:#08677b;color:white}
+@media(max-width:700px){
+#fcPanel .fcBar{max-width:100%;flex-wrap:wrap}
+#fcPanel button,#fcMenu button{min-height:44px}
+#fcPanel .fcHead{position:sticky;top:0;z-index:4;background:#103959;color:white;padding:10px}
+#fcPanel .fcHead :is(h2,small){color:white;overflow-wrap:anywhere}
+#fcPanel #fcBody{min-width:0;overflow-wrap:anywhere}
+}
