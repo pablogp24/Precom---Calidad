@@ -6,7 +6,7 @@ const mod=()=>document.body.dataset.flecapModule==='precom'?'precom':'quality';
 const day=(n=0)=>{let d=new Date();d.setDate(d.getDate()+n);return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 const schemas={
  Campo:{TAG:1,Actividad:1,Disciplina:0,Sistema:0,Subsistema:0,IWP:0,Paquete:0,Construcción:'Pendiente|En ejecución|Completa',Calidad:'Pendiente|En proceso de carga en SC|Finalizada',Inspección:'Pendiente|Realizada|Observada',Smart:'Pendiente|Pendiente de firma|Cargado|Firmado',ITR:0,Worley:'Pendiente|Verificado|Observado'},
- Documentos:{Código:1,Título:1,Tipo:'Procedimiento|Instructivo|PIE/ITP|RFI|NCR|PNC|Plano|Otro',Revisión:1,Estado:'No enviado|En revisión|Aprobado|Aprobado con comentarios|Rechazado|Respondido|Cerrado',Envío:'date',Respuesta:'date',InEight:0,Transmittal:0,Comentarios:0},
+ Documentos:{Código:1,Título:1,Tipo:'Procedimiento|Instructivo|PIE/ITP|Plan de calidad|RFI|NCR|PNC|Plano|Otro',Revisión:1,Estado:'No enviado|En revisión|Aprobado|Aprobado con comentarios|Rechazado|Respondido|Cerrado|Sin estado',Envío:'date',Respuesta:'date',InEight:0,Transmittal:0,Comentarios:0},
  Equipos:{TAG:1,Paquete:0,Recepción:'date',Remito:0,'Packing list':0,IOM:0,Ubicación:0,Estado:'Pendiente|Recibido|Con observaciones|Preservado|Entregado',Intervención:0,'Último control':'date'},
  Cierre:{Sistema:1,Subsistema:1,Tipo:'Dossier|RFC|RFSU|Acta',Número:1,Estado:'Pendiente|En preparación|Presentado|Observado|Firmado',Fecha:'date',Enlace:'url'},
  Punch:{TAG:1,Punch:1,Acción:1},
