@@ -93,7 +93,7 @@ async function open(g,t){
  if(view==='Juntas y spools'){id('fcBody').innerHTML='<iframe title="Juntas y spools" src="/soldadura-rio-tinto.html?panel=1"></iframe>';return}
  const seq=generation;id('fcStatus').textContent='Actualizando registros…';
  try{
- guard();let result=await readAll();if(seq!==generation)return;guard();rows=result;stamp=new Date().toLocaleTimeString('es-AR');
+ guard();let result=await readAll();if(seq===generation&&scope==='quality'&&pid==='rio-tinto-cm6003'&&['ITR','Buscar'].includes(view)){const sc=await readAll('fc_sc_tasks');result.push(...sc.map(x=>({...x,sc:true})));}if(seq!==generation)return;guard();rows=result;stamp=new Date().toLocaleTimeString('es-AR');
  id('fcStatus').textContent='Última consulta · '+stamp+(pipingError?' · '+pipingError:'');
  if(view==='Respaldo'){id('fcBody').innerHTML='<p>Seguimiento de obra del módulo activo, con versiones y fotos.</p>'+button('Descargar JSON','backup');return}
  render()
@@ -139,8 +139,9 @@ function flatten(r){
 function draw(print=false){
  const term=norm(id('fcFind').value.trim());
  selection=filtered.filter(r=>!term||norm(Object.values(flatten(r)).join(' ')).includes(term));
- const keys=schemas[view]?Object.keys(flatten({kind:view,data:{...schemas[view],Envío:view==='Documentos'?day():undefined}})).filter(k=>k!=='Envío'||view==='Documentos'):['Registro','Referencia','Detalle','Estado','Responsable','Alerta','Actualización'];
+ let keys=schemas[view]?Object.keys(flatten({kind:view,data:{...schemas[view],Envío:view==='Documentos'?day():undefined}})).filter(k=>k!=='Envío'||view==='Documentos'):['Registro','Referencia','Detalle','Estado','Responsable','Alerta','Actualización'];
  const start=print?0:page*60;
+ if(view==='ITR'&&filtered.some(r=>r.sc))keys=['TAG','Registro','Estado SC','Task ID','Disciplina','Modelo','Cierre','Cerrado por','Resultado','Fecha','Responsable','Observaciones'];
  id('fcResults').innerHTML='<p>'+selection.length+' registros '+(page?button('Anterior','prev'):'')+(start+60<selection.length?button('Siguiente','next'):'')+'</p><div class="fcScroll"><table><thead><tr><th></th>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+selection.slice(start,print?undefined:start+60).map((r,i)=>{
  const d=flatten(r),vs=schemas[view]?keys.map(k=>d[k]):[r.kind,d.TAG||d.Código||d.Línea||d.Subsistema,d.Actividad||d.Título||d.Descripción||d.Intervención||d.Acción||d.Registro||d.Número||[d.ISO,d.Spool,d.Junta].filter(Boolean).join(' / '),d.Estado||d.Resultado||[d.Construcción,d.Calidad,d.Smart].filter(Boolean).join(' / '),d.Responsable,d.Alerta,d.Actualización];
  return '<tr><td>'+(r.id?button('Ver','row'+(i+start)):'')+'</td>'+vs.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'
@@ -148,6 +149,10 @@ function draw(print=false){
 }
 
 async function edit(r){
+ if(r?.sc){
+ id('fcBody').innerHTML='<h3>Smart Completions · Solo lectura</h3><dl>'+Object.entries(r.data).map(([k,v])=>'<dt><b>'+esc(k)+'</b></dt><dd>'+esc(v)+'</dd>').join('')+'</dl>'+button('Volver','tab'+view);
+ return
+ }
  let kind=r?.kind||view,d=r?.data||{},write=access[scope]==='edit',seq=generation;
  let img='';
  if(r){
