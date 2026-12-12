@@ -32,3 +32,8 @@
  #fcPanel th,#fcPanel td{position:static!important;font-size:8pt;white-space:normal;overflow-wrap:anywhere;padding:3px;color:black}
  #fcPanel .fcHead{color:black;margin:0}
 }
+#fcDossier article{break-before:page;overflow-wrap:anywhere}
+#fcDossier img{max-width:95%;max-height:42vh}
+#fcMenu button{color:#d8ebfd}
+html.pecom-light #fcMenu button{color:#15415c}
+html.pecom-light #fcMenu button:hover{color:white}
