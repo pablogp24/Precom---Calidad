@@ -44,7 +44,34 @@ function show(){
  id('flecapMobileMenuBtn')?.setAttribute('aria-expanded','false')
 }
 function button(t,a='tab'){return '<button type="button" data-fc="'+esc(a)+'">'+esc(t)+'</button>'}
+const compact=pid==='rio-tinto-cm6003';
+let selectedPunch=null;
+function punchLinks(){
+ const host=id('punchTable');if(!host||host.fcWatch)return;
+ const refresh=()=>host.querySelectorAll('[data-editp]').forEach(b=>{
+  const cell=b.closest('tr')?.cells[6];if(!cell||cell.querySelector('.fcProof'))return;
+  const link=document.createElement('button');link.type='button';link.className='btn fcProof';link.textContent='Ver evidencias';
+  link.onclick=async()=>{if(!window.PECOM_CURRENT_EMAIL||!sb()||access[mod()]==='none')return;const p=state.punches.find(p=>String(p.id)===b.dataset.editp);if(!p)return;
+   filters[pid+mod()+'Punch']='';selectedPunch=p;try{await open('Punch List','Punch')}catch(e){alert(e.message)}
+  };
+  cell.append(document.createElement('br'),link)
+ });
+ host.fcWatch=new MutationObserver(refresh);host.fcWatch.observe(host,{childList:true,subtree:true});refresh()
+}
+let dateFrom=day(-6),dateTo=day();
+const matrixGroup=()=>mod()==='quality'?'Calidad':'Precomisionado';
+function shortcuts(g,items){
+ return items.filter(t=>t!==view||!dlg.open).filter(t=>t!=='Nuevo registro'||access[mod()]==='edit').map(t=>button(({Campo:'Actividades por TAG',ITR:'ITR',Equipos:'Equipos',Punch:'Evidencias',Buscar:'Buscar',Resumen:'Inicio','Juntas y spools':'Juntas y spools','Parte diario':'Por fecha'})[t]||titles[t]||t,'tab'+t)).join('')
+}
+function compactHeader(){
+ const sets={Inicio:['Resumen','Buscar','Indicadores'],Calidad:['Matriz','Avance RC','ITR','Campo'],Precomisionado:['Matriz','ITR'],Informes:['Parte diario','Informe de avance','Dossier']};
+ const tabs=sets[group]||groups[group];
+ const label=({'Parte diario':'Informes por fecha',Resumen:'Inicio',Campo:'Actividades por TAG'})[view]||titles[view]||view;
+ dlg.innerHTML='<div class="fcHead"><div><small>CM6003 · '+matrixGroup()+'</small><h2>'+esc(label)+'</h2></div>'+button('Cerrar','close')+'</div><div class="fcBar">'+shortcuts(group,tabs.filter(t=>t!==view))+'</div><div role="status" id="fcStatus"></div><div id="fcBody"></div>';
+ show()
+}
 function header(){
+ if(compact)return compactHeader();
  dlg.innerHTML='<div class="fcHead"><div><small>FLECAP · '+esc(pid)+' / '+(scope==='quality'?'Calidad':'Precomisionado')+'</small><h2>'+esc(titles[view]||view)+'</h2></div>'+button('Cerrar','close')+'</div><div class="fcBar">'+groups[group].filter(t=>admin()||!['Usuarios','Maestro','Configuración','Historial','Respaldo'].includes(t)&& (t!=='Nuevo registro'||access[scope]==='edit')).map(t=>button(titles[t]||t,'tab'+t)).join('')+'</div><div role="status" id="fcStatus"></div><div id="fcBody"></div>';show()
 }
 function error(e){id('fcStatus').textContent=/fetch|network|offline/i.test(e.message)?'Sin conexión al servidor. Conservá esta ventana abierta y verificá la red.':e.message}
@@ -72,6 +99,7 @@ async function open(g,t){
  }
  if(native[view])view=g;
  header();
+ if(compact&&g==='Administración'&&view===g){id('fcBody').textContent='Seleccioná una herramienta de administración.';return}
  if(view===g){
  const explain={'Calidad':'Matriz de registros, inspecciones, seguimiento documental y preservación por TAG.',Precomisionado:'Registros y pruebas por sistema y subsistema.',Piping:'Seguimiento por línea, pulgadas y curva S. Trazabilidad por junta e isométrico.','Punch List':'Abrí Pendientes para gestionar los Punch A, B y C. Vinculá el registro fotográfico en Evidencias de Punch.','Sistemas y cierre':'Seguimiento de dossiers, actas RFC y RFSU.',Informes:'Los cortes diarios y semanales muestran la última actualización de los registros de seguimiento.',Administración:'Gestión de permisos, maestros y respaldos del módulo activo.'};
  id('fcBody').textContent=pipingError&&g==='Piping'?pipingError:explain[g];return}
@@ -130,7 +158,7 @@ function parseRC(a){
 function rcView(){
  const key='fc.rc.1.'+pid+'.'+user,body=id('fcBody'),seq=generation;
  let data=JSON.parse(localStorage.getItem(key)||'null'),offset=0,selection=[];
- body.innerHTML='<div class="fcBar"><label>Importar avance RC <input type="file" accept=".xlsx,.xlsm"></label><button>Exportar selección</button></div><p>El corte se guarda en este navegador para tu usuario. Cada parte reemplaza el anterior. Smart se consulta al abrir la vista.</p><div id="rcInfo"></div><div class="fcBar"><input placeholder="CWP, ítem, TAG o paso" type="search"><select><option>Con avance</option><option>Todos los pasos</option><option>Sin avance</option><option>Falta identificar TAG</option><option>ITR abiertos del TAG</option><option>Revisar cantidades</option></select></div><div id="rcTable"></div>';
+ body.innerHTML='<div class="fcBar"><label>Importar avance RC <input type="file" accept=".xlsx,.xlsm"></label><button>Exportar selección</button></div><p>El corte se guarda en este navegador para tu usuario. Cada parte reemplaza el anterior. Smart se consulta al abrir la vista.</p><div id="rcInfo"></div><div class="fcBar"><input data-fc="query" placeholder="CWP, ítem, TAG o paso" type="search"><select data-fc="query"><option>Con avance</option><option>Todos los pasos</option><option>Sin avance</option><option>Falta identificar TAG</option><option>ITR abiertos del TAG</option><option>Revisar cantidades</option></select></div><div id="rcTable"></div>';
  const [file,search]=body.querySelectorAll('input'),filter=body.querySelector('select');
  const pct=x=>(100*x).toLocaleString('es-AR',{maximumFractionDigits:2})+' %';
  const cols=['ID','CWP','Ítem','Descripción','Paso','Ejecutado','Total','Unidad','Físico','Aporte RC','RC ítem','Construcción','TAG individual','ITR cerrados / total del TAG','Calidad del TAG','Control'];
@@ -187,6 +215,11 @@ function render(){
  const tasks=rows.filter(r=>r.sc),stats=smartQuality()?{done:tasks.filter(r=>closed(r.data)).length,total:tasks.length}:progressForTags(state.tags||[]);
  const card=(k,v)=>'<div><strong>'+v+'</strong>'+k+'</div>';
  html='<div class="fcGrid">'+card(smartQuality()?'Registros cerrados en Smart':'Registros realizados o presentados',stats.done+' / '+stats.total)+(scope==='quality'?card('Construcción completa',c+' / '+f.length)+card('Calidad finalizada',l+' / '+f.length)+card('Terminadas sin liberación',f.filter(r=>r.data.Construcción==='Completa'&&r.data.Calidad!=='Finalizada').length):'')+card('Punch abiertos',punch.filter(p=>p.data.Estado==='Abierto').length)+'</div><h3>Alertas del módulo</h3>';
+ if(compact&&smartQuality()){
+  const rc=JSON.parse(localStorage.getItem('fc.rc.1.'+pid+'.'+user)||'null');
+  const valid=rc?.list.filter(r=>r[8]>0&&r[7]>=0&&r[7]<=r[8]+1e-8)||[];
+  html='<div class="fcGrid">'+card('ITR cerrados en Smart',stats.done+' / '+stats.total)+card('Punch abiertos',punch.filter(p=>p.data.Estado==='Abierto').length)+(rc?card('Pasos RC con avance',rc.list.filter(r=>r[7]>0).length+' / '+rc.list.length)+card('Pasos RC completos',valid.filter(r=>r[7]>=r[8]-1e-8).length):'')+'</div><p>'+(rc?'Parte local · '+esc(rc.name)+' · Última carga diaria '+esc(rc.date):'Sin parte de Construcción en este navegador.')+' '+button(rc?'Ver avance RC':'Importar avance RC','rcDirect')+'</p><h3>Alertas de seguimiento y campo</h3>';
+ }
  list=rows.concat(punch).filter(r=>alertOf(r.data))
  }else if(view==='Buscar'){
  list=rows.concat(punch,(state.tags||[]).map(t=>({kind:'Matriz',data:{TAG:t.tag,Descripción:t.descripcion,Sistema:t.sistema,Subsistema:t.subsistema}})));
@@ -197,8 +230,21 @@ function render(){
  list=rows.filter(r=>!r.sc||view!=='Dossier').filter(r=>!start||new Date(r.updated_at)>=new Date(start+'T00:00:00'));
  html='<p>'+esc(start?start+' al '+day()+' · Última modificación por registro':'Corte al '+day()+' · Filtrá por sistema o TAG')+'</p>';
  }
+ if(compact&&view==='Punch'&&selectedPunch){
+  list=list.filter(r=>String(r.data.Punch)===String(selectedPunch.id));
+  html='<p>'+esc(selectedPunch.tag)+' · '+esc(selectedPunch.descripcion)+' '+button('Todas las evidencias','allProof')+'</p>'
+ }
+ if(compact&&view==='Parte diario'){
+  html='<div class="fcBar"><label>Desde <input type="date" data-fc="date" id="rcFrom" value="'+dateFrom+'"></label><label>Hasta <input type="date" data-fc="date" id="rcTo" value="'+dateTo+'"></label>'+button('Hoy','todayRC')+button('7 días','weekRC')+'</div><small>Por última modificación del registro</small>';
+  list=rows.filter(r=>{const d=new Date(r.updated_at);if(!Number.isFinite(+d))return false;const key=new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);return (!dateFrom||key>=dateFrom)&&(!dateTo||key<=dateTo)})
+ }
  filtered=list;
  id('fcBody').innerHTML=html+'<div class="fcBar"><input type="search" id="fcFind" placeholder="TAG, línea, documento, responsable…" aria-label="Buscar" value="'+esc(filters[pid+scope+view])+'">'+(schemas[view]&&!(smartQuality()&&view==='ITR')&&access[scope]==='edit'?button('Nuevo','new'):'')+button('Actualizar','reload')+button('Excel','xls')+button('Imprimir / PDF','print')+'</div><div id="fcResults"></div>';
+ if(compact&&view==='Parte diario'){
+  const update=()=>{dateFrom=id('rcFrom').value;dateTo=id('rcTo').value;page=0;render()};
+  id('rcFrom').onchange=id('rcTo').onchange=update
+ }
+ if(compact&&view==='Buscar')id('fcFind').before(Object.assign(document.createElement('button'),{textContent:'Ver ficha TAG / QR',type:'button',onclick:()=>open('Inicio','Ficha TAG')}));
  id('fcFind').oninput=()=>{page=0;filters[pid+scope+view]=id('fcFind').value;draw()};draw()
 }
 let selection=[];
@@ -228,6 +274,7 @@ async function edit(r,createKind){
  return
  }
  let kind=r?.kind||createKind||view,d=r?.original||r?.data||(createKind?{TAG:focusTag}:{}),write=access[scope]==='edit',seq=generation;
+ if(compact&&!r&&kind==='Punch'&&view==='Punch'&&selectedPunch)d={TAG:selectedPunch.tag,Punch:selectedPunch.id};
  let img='';
  if(r){
  const a=await sb().from('fc_obra').select('photo').eq('id',r.id).eq('version',r.version).single();if(seq!==generation)return;
@@ -267,12 +314,16 @@ async function edit(r,createKind){
 dlg.onclick=async e=>{
  const a=e.target.dataset.fc;if(!a||busy)return;
  try{
+ if(a==='tabITR'&&compact)filters[pid+scope+'ITR']='';
+ if(a==='rcDirect'&&smartQuality())return await open('Calidad','Avance RC');
  if(a==='qr')return await scan();
  if(a.startsWith('tag')){focusTag=selection[Number(a.slice(3))].data.TAG;return await open('Inicio','Ficha TAG')}
  if(a==='evidence'||a==='activity')return await edit(null,a==='activity'?'Campo':'Punch');
  if(a==='close')return close();
  if(a.startsWith('tab'))return await open(group,a.slice(3));
+ if(a==='todayRC'||a==='weekRC'){dateFrom=day(a==='todayRC'?0:-6);dateTo=day();page=0;return render()}
  if(a==='reload')return await open(group,view);
+ if(a==='allProof'){selectedPunch=null;page=0;return render()}
  if(a==='new'||a.startsWith('row'))return await edit(a==='new'?null:selection[Number(a.slice(3))]);
  if(a==='prev'||a==='next'){page+=a==='next'?1:-1;draw()}
  if(a==='xls'){
@@ -319,22 +370,47 @@ async function piping(){
  }catch(e){pipingError='Falta actualizar juntas y spools. Verificá la conexión.'}
 }
 addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='fc-piping'&&e.source===q('#fcBody iframe')?.contentWindow)piping()});
+function compactMenu(bar){
+ const quality=access.quality&&access.quality!=='none';
+ const links=[['Inicio','Inicio','Resumen'],['Matriz',matrixGroup(),'Matriz'],...(quality?[['Piping','Piping','Juntas y spools']]:[]),['Punch List','Punch List','Pendientes'],['Sistemas y cierre','Sistemas y cierre','Preparación de entrega'],['Informes','Informes','Parte diario']];
+ const link=([label,g,t])=>'<button type="button" data-fc="route" data-group="'+esc(g)+'" data-view="'+esc(t)+'">'+esc(label)+'</button>';
+ bar.innerHTML=link(['⌕  Buscar TAG, línea o documento','Inicio','Buscar'])+'<nav style="display:grid;gap:4px" aria-label="Secciones">'+links.map(link).join('')+'</nav>'+(quality||admin()?'<details><summary style="padding:12px;cursor:pointer">Herramientas</summary><div style="display:grid">'+(quality?link(['Documentos','Calidad','Documentos'])+link(['Recepción y preservación','Calidad','Equipos']):'')+(admin()?link(['⚙ Administración','Administración','']):'')+'</div></details>':'');
+ bar.onclick=e=>{
+  const b=e.target.closest('[data-group]');if(!b)return;
+  const g=b.dataset.group;
+  open(g,g==='Administración'?undefined:b.dataset.view).catch(e=>alert(e.message))
+ }
+}
+function inlineTools(){
+ punchLinks();
+ for(const [section,g,items] of [['control',matrixGroup(),mod()==='quality'?['Avance RC','ITR','Campo','Excel']:['ITR','Nuevo registro','Excel']],['punch','Punch List',['Punch']]]){
+  const host=id(section);if(!host)continue;
+  let box=host.querySelector('.fcInlineActions');
+  if(box?.dataset.owner===liveOwner)continue;
+  if(!box){box=document.createElement('div');box.className='fcInlineActions';host.prepend(box)}
+  box.dataset.owner=liveOwner;
+  box.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:8px 0';
+  box.innerHTML=items.filter(t=>t!=='Nuevo registro'||access[mod()]==='edit').map(t=>'<button class="btn" type="button" data-fc="'+esc(t)+'">'+esc((t==='Nuevo registro'?'':'Ver ')+(({Campo:'actividades por TAG',Punch:'evidencias de punch'})[t]||t))+'</button>').join('');
+  box.onclick=e=>{if(e.target.dataset.fc==='Punch')selectedPunch=null;if(e.target.dataset.fc==='ITR')filters[pid+mod()+'ITR']='';if(e.target.dataset.fc)open(g,e.target.dataset.fc).catch(e=>alert(e.message))}
+ }
+}
 function install(){
  const menu=q('#flecapModernSidebar .fm-menu');
  if(!menu)return;
  if(dlg.open&&(user!==window.PECOM_CURRENT_EMAIL||scope!==mod()||pid!==(localStorage.getItem('flecap_active_project_v1')||'legacy'))){generation++;dirty=false;dlg.close();dlg.replaceChildren()}
- if(!window.PECOM_CURRENT_EMAIL||!sb()){focusTag='';taskIndex.clear();tagIndex.clear();if(id('fcMenu')){id('fcMenu').remove();menu.classList.remove('fcLegacy');window.fcLive=[];window.fcSpools=spoolRows=[];user='';liveOwner='';dlg.close();dlg.replaceChildren()}return}
+ if(!window.PECOM_CURRENT_EMAIL||!sb()){selectedPunch=null;if(compact)document.querySelectorAll('.fcInlineActions').forEach(el=>el.remove());focusTag='';taskIndex.clear();tagIndex.clear();if(id('fcMenu')){id('fcMenu').remove();menu.classList.remove('fcLegacy');window.fcLive=[];window.fcSpools=spoolRows=[];user='';liveOwner='';dlg.close();dlg.replaceChildren()}return}
  let key=[window.PECOM_CURRENT_EMAIL,window.PECOM_ROLE,mod(),document.body.dataset.flecapModuleAccess].join(':');
- if(id('fcMenu')?.dataset.key===key)return;
+ if(id('fcMenu')?.dataset.key===key){if(compact)inlineTools();return}
  user=window.PECOM_CURRENT_EMAIL;
  let p=state.flecapModulePermissions?.[user.toLowerCase()]||{};
  access=admin()?{quality:'edit',precom:'edit'}:{quality:p.quality||'none',precom:p.precom||'none'};
  access[mod()]=document.body.dataset.flecapModuleAccess||access[mod()];
  if(admin())access[mod()]='edit';else if(window.PECOM_ROLE==='viewer')for(const m of Object.keys(access))if(access[m]==='edit')access[m]='view';
- if(liveOwner!==key){liveOwner=key;window.fcLive=[];window.fcSpools=spoolRows=[];piping()}
+ if(liveOwner!==key){selectedPunch=null;liveOwner=key;window.fcLive=[];window.fcSpools=spoolRows=[];piping()}
  let bar=id('fcMenu')||document.createElement('div');bar.id='fcMenu';bar.dataset.key=key;
  bar.innerHTML=button('Ficha TAG','quick')+Object.keys(groups).filter(g=>g==='Administración'?admin():g==='Precomisionado'?access.precom!=='none':['Calidad','Piping'].includes(g)?access.quality!=='none':true).map(g=>button(g,'group')).join('');
  bar.onclick=e=>{if(e.target.dataset.fc)(e.target.dataset.fc==='quick'?open('Inicio','Ficha TAG'):open(e.target.textContent)).catch(e=>alert(e.message))};
+ if(compact){compactMenu(bar);inlineTools()}
  menu.before(bar);menu.classList.add('fcLegacy')
 }
 
