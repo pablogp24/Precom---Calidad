@@ -113,7 +113,7 @@ async function open(g,t){
  const body=id('fcBody');body.textContent='Consultando cómputo…';
  try{
  guard();
- const {data,error}=await sb().from('fc_piping_estimates').select('*').eq('project_id',pid).order('area').order('material');
+ const {data,error}=await sb().from('fc_piping_estimates').select('area,material,total,shop,field_in').eq('project_id',pid).order('area').order('material');
  guard();if(error||!data?.length)throw Error();
  const fmt=n=>Number(n).toLocaleString('es-AR',{maximumFractionDigits:3});
  const cols=['total','shop','field_in'];
@@ -132,12 +132,15 @@ async function open(g,t){
  const onlySC=smart&&['Informe ejecutivo','Avance RC','ITR'].includes(view);
  const needSC=smart&&!['Respaldo','Documentos','Punch'].includes(view);
  const kind=Object.hasOwn(schemas,view)?view:null;
- const [base,sc]=await Promise.all([
+ const [base,sc,lines,cut]=await Promise.all([
   onlySC?[]:readAll('fc_obra',false,kind),
-  needSC?readAll('fc_sc_tasks'):[]
+  needSC?readAll('fc_sc_tasks'):[],
+  smart&&view==='Buscar'?getLines():[],
+  smart&&['Avance RC','Resumen','ITR','Informe ejecutivo'].includes(view)?latestCut():null
  ]);
  if(seq!==generation)return;
  guard();
+ plannedLines=lines;sharedRC=cut;
  rows=smart?base.filter(r=>r.kind!=='ITR'):base;
  for(const r of sc){
   r.data.Resultado=closed(r.data)?'Realizado':'Pendiente';
@@ -197,12 +200,80 @@ function lineGroups(sheets){
  }
  return [...groups.values()]
 }
+let sharedRC=null,plannedLines=[];
+async function getLines(){
+ const {data,error}=await sb().from('fc_piping_estimates').select('area,material,line_detail').eq('project_id',pid).order('area');
+ if(error)throw error;
+ return data.flatMap(x=>(x.line_detail||[]).map(([l,r,n])=>[x.area,l,r,x.material,n]))
+}
+async function latestCut(){
+ const {data,error}=await sb().from('fc_cm6003_cuts').select('rc').not('rc','is',null).order('id',{ascending:false}).limit(1);
+ if(error)throw error;
+ return data[0]?.rc||null
+}
+function tasksFromSheet(a){
+ const h=a[0],col=k=>h.indexOf(k),tasks=Object.create(null);
+ for(const k of ['Task ID','Asset - Tag','Task State','Contract ID'])if(col(k)<0)throw Error('Falta '+k);
+ for(const r of a.slice(1)){
+  if(String(r[col('Contract ID')]).trim()!=='CM6003')continue;
+  const v=k=>String(r[col(k)]??'').trim(),id=v('Task ID'),tag=v('Asset - Tag'),status=v('Task State');
+  if(!id||!tag||tasks[id]||!['Created','Started','Submitted','Completed','Closed','Rejected'].includes(status)||!['','false','no','0'].includes(v('Was Task Cancelled?').toLowerCase()))throw Error('Revisá duplicados, estado o cancelación en Smart · '+id);
+  const date=r[col('Closing Date')];
+  tasks[id]=[tag,status,typeof date==='number'?new Date((date-25569)*86400000).toISOString().slice(0,10):v('Closing Date')||null,v('Closed By')||null]
+ }
+ if(!Object.keys(tasks).length)throw Error('Sin tareas de CM6003');
+ return tasks
+}
+async function updateFiles(files,seq){
+ if(!admin()||!smartQuality()||seq!==generation)return;
+ guard();
+ if(!window.XLSX||!files.length||files.length>2)throw Error('Elegí el parte RC, Smart o ambos Excel.');
+ const {data,error}=await sb().from('fc_cm6003_cuts').select('id').order('id',{ascending:false}).limit(1);
+ if(error)throw error;
+ let rc=null,tasks=null;
+ for(const file of files){
+  const bytes=await file.arrayBuffer(),opts={type:'array'},names=XLSX.read(bytes,{...opts,bookSheets:true}).SheetNames;
+  const part=names.includes('AVANCE RC'),name=part?'AVANCE RC':names.find(n=>/exported from sc/i.test(n))||names[0];
+  const sheet=XLSX.read(bytes,{...opts,dense:true,sheets:[name],cellText:false}).Sheets[name];
+  const a=XLSX.utils.sheet_to_json(sheet,{header:1,blankrows:true,defval:null});
+  if(part&&!rc){rc=parseRC(a);rc.name=file.name}
+  else if(!part&&!tasks)tasks=tasksFromSheet(a);
+  else throw Error('Elegí un solo archivo de cada tipo.')
+ }
+ if(seq!==generation)return;
+ guard();
+ const msg=[];
+ if(rc)msg.push('Parte '+rc.date+' · '+rc.list.length+' pasos'+(sharedRC&&rc.date<sharedRC.date?' · ATENCIÓN, anterior al vigente':''));
+ if(tasks){
+  const sc=rows.filter(r=>r.sc),matches=sc.filter(r=>tasks[r.data['Task ID']]?.[0]===r.data.TAG);
+  if(matches.length!==sc.length||matches.length!==Object.keys(tasks).length)throw Error('El maestro de Smart cambió. Revisá los Task ID y TAG de CM6003 antes de actualizar.');
+  const changes=sc.filter(r=>tasks[r.data['Task ID']][1]!==r.data['Estado SC']);
+  msg.push('Smart · '+sc.length+' ITR · '+changes.length+' cambios · '+changes.filter(r=>closed(r.data)).length+' reaperturas')
+ }
+ if(!confirm(msg.join('\n')+'\n¿Actualizar CM6003 para todos los usuarios?'))return;
+ const result=await sb().rpc('fc_cm6003_refresh',{p_tasks:tasks,p_rc:rc,p_last:data[0]?.id||0});
+ if(result.error)throw result.error;
+ if(seq!==generation)return;
+ alert('Actualización guardada.'+(tasks?' Estados modificados en Smart dentro de FLECAP · '+result.data:''));
+ await open(group,view)
+}
+function uploadControl(){
+ if(!admin()||!smartQuality()||!['Avance RC','Resumen','ITR'].includes(view))return;
+ const seq=generation,label=document.createElement('label');
+ label.style.cssText='display:block;padding:10px 0;cursor:pointer';
+ label.innerHTML='Actualizar CM6003 · Smart y/o parte RC <input type="file" multiple accept=".xlsx,.xlsm">';
+ const input=label.querySelector('input');
+ input.onchange=async()=>{input.disabled=true;try{await updateFiles([...input.files],seq)}catch(e){alert(e.message)}finally{input.disabled=false;input.value=''}};
+ id('fcBody').prepend(label)
+}
+
+
 function linePanel(host){
  const key='fc.lines.1.'+pid+'.'+user,seq=generation;
  let data=null;
  try{data=JSON.parse(localStorage.getItem(key))}catch{}
  const el=document.createElement('details');
- el.innerHTML='<summary style="cursor:pointer;padding:10px">Líneas y pulgadas previstas · BOP / OSBL / SHELTON</summary><div class="fcBar"><label>Importar cómputo <input type="file" accept=".xlsx,.xlsm"></label><input type="search" placeholder="Línea, área, CWA o plano"><select aria-label="Asignación"><option>Todos</option><option>Individuales</option><option>Compartidas</option><option>Revisar</option></select></div><small>Archivo local. BOP Tren 2 replica al Tren 1. SHELTON incluye pulgadas FF. Las cantidades compartidas se muestran una sola vez por grupo.</small><p></p><div class="fcScroll" style="max-height:300px;overflow:auto"></div>';
+ el.innerHTML='<summary style="cursor:pointer;padding:10px">Líneas y pulgadas previstas · BOP / OSBL / SHELTON</summary><div class="fcBar"><label>Importar cómputo <input type="file" accept=".xlsx,.xlsm"></label><input type="search" placeholder="Línea, área, CWA o plano"><select aria-label="Asignación"><option>Todos</option><option>Individuales</option><option>Compartidas</option><option>Revisar</option></select></div><small>Importación manual solo para consulta local. BOP Tren 2 replica al Tren 1. SHELTON incluye pulgadas FF. Las cantidades compartidas se muestran una sola vez por grupo.</small><p></p><div class="fcScroll" style="max-height:300px;overflow:auto"></div>';
  host.prepend(el);
  const [file,search]=el.querySelectorAll('input'),filter=el.querySelector('select');
  function drawLines(){
@@ -232,7 +303,16 @@ function linePanel(host){
    const next={name:f.name,groups};localStorage.setItem(key,JSON.stringify(next));data=next;search.value='';filter.selectedIndex=0;drawLines()
   }catch(e){alert(e.message)}finally{file.disabled=false;file.value=''}
  };
- el.ontoggle=()=>{if(el.open)drawLines()};search.oninput=filter.onchange=drawLines
+ const local=data;data=null;el.open=true;
+ const notice=el.querySelector('p');notice.textContent='Consultando líneas de CM6003…';
+ el.ontoggle=()=>{if(el.open)drawLines()};search.oninput=filter.onchange=drawLines;
+ file.disabled=true;
+ getLines().then(groups=>{
+  if(seq!==generation)return;guard();
+  if(!groups.length)throw Error('Sin líneas');
+  data={name:'CM6003 · Cómputo compartido',groups};drawLines();
+  if(local){const b=document.createElement('button');b.textContent='Ver copia local';b.onclick=()=>{data=local;drawLines()};el.querySelector('.fcBar').append(b)}
+ }).catch(()=>{if(local){data=local;drawLines();notice.prepend('Sin conexión · Copia local · ')}else notice.textContent='No se pudo consultar el cómputo compartido.'}).finally(()=>file.disabled=false)
 }
 function o3Panel(host,mode,rc,change){
  const pipe=mode==='pipe',master=pipe?o3Master.filter(x=>x[5]==='PPI'):o3Master;
@@ -277,7 +357,7 @@ function o3Panel(host,mode,rc,change){
  box.querySelector('details').ontoggle=()=>{if(!out.firstChild)update()};
  return {accept:code=>!selected||selected.has(o3Code(code)),link}
 }
-function o3Local(){try{return JSON.parse(localStorage.getItem('fc.rc.1.'+pid+'.'+user))}catch{return null}}
+function o3Local(){if(sharedRC)return sharedRC;try{return JSON.parse(localStorage.getItem('fc.rc.1.'+pid+'.'+user))}catch{return null}}
 function parseRC(a){
  const h=a[4]||[],days=[];
  if(h[0]!=='ID'||h[11]!=='Tipo'||!String(h[18]).includes('CWP'))throw Error('Revisá los encabezados de AVANCE RC en la fila 5.');
@@ -299,15 +379,15 @@ function parseRC(a){
 }
 function rcView(){
  const key='fc.rc.1.'+pid+'.'+user,body=id('fcBody'),seq=generation;
- let data=JSON.parse(localStorage.getItem(key)||'null'),offset=0,selection=[];
- body.innerHTML='<div class="fcBar"><label>Importar avance RC <input type="file" accept=".xlsx,.xlsm"></label><button>Exportar selección</button></div><p>El corte se guarda en este navegador para tu usuario. Cada parte reemplaza el anterior. Smart se consulta al abrir la vista.</p><div id="rcInfo"></div><div class="fcBar"><input data-fc="query" placeholder="CWP, ítem, TAG o paso" type="search"><select data-fc="query"><option>Con avance</option><option>Todos los pasos</option><option>Sin avance</option><option>Falta identificar TAG</option><option>ITR abiertos del TAG</option><option>Revisar cantidades</option></select></div><div id="rcTable"></div>';
- const [file,search]=body.querySelectorAll('input'),filter=body.querySelector('select');
+ let data=o3Local(),offset=0,selection=[];
+ body.innerHTML='<div class="fcBar"><button>Exportar selección</button></div><p>'+(sharedRC?'Parte compartido de CM6003':data?'Parte local de este navegador':'Sin parte compartido')+'</p><div id="rcInfo"></div><div class="fcBar"><input data-fc="query" placeholder="CWP, ítem, TAG o paso" type="search"><select data-fc="query"><option>Con avance</option><option>Todos los pasos</option><option>Sin avance</option><option>Falta identificar TAG</option><option>ITR abiertos del TAG</option><option>Revisar cantidades</option></select></div><div id="rcTable"></div>';
+ const search=body.querySelector('input'),filter=body.querySelector('select');
  const pct=x=>(100*x).toLocaleString('es-AR',{maximumFractionDigits:2})+' %';
  let packages=o3Panel(body,'rc',data,()=>{offset=0;draw()});
  const rcSearch=new WeakMap(),rcStats=new Map();
  const cols=['ID','CWP','Ítem','Descripción','Paso','Ejecutado','Total','Unidad','Físico','Aporte RC','RC ítem','Construcción','TAG individual','ITR cerrados / total del TAG','Calidad del TAG','Control'];
  function draw(){
-  if(!data){id('rcInfo').textContent='Seleccioná el parte de Construcción con la hoja AVANCE RC.';return}
+  if(!data){id('rcInfo').textContent='Falta cargar el parte con AVANCE RC.';return}
   const term=keyOf(search.value),f=filter.selectedIndex;
   selection=[];
   for(const r of data.list){
@@ -334,21 +414,6 @@ function rcView(){
   out.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{offset+=i?50:-50;draw()})
  }
  search.oninput=filter.onchange=()=>{offset=0;draw()};
- file.onchange=async()=>{
-  const source=file.files[0];if(!source)return;
-  file.disabled=true;
-  try{
-   if(!window.XLSX)throw Error('No se cargó el lector Excel. Recargá con conexión.');
-   const bytes=await source.arrayBuffer();if(seq!==generation)return;guard();
-   const sheet=XLSX.read(bytes,{type:'array',sheets:['AVANCE RC'],dense:true,cellText:false}).Sheets['AVANCE RC'];
-   if(!sheet)throw Error('Falta la hoja AVANCE RC.');
-   const next=parseRC(XLSX.utils.sheet_to_json(sheet,{header:1,blankrows:true,defval:null}));
-   next.name=source.name;
-   if(data&&!confirm('¿Reemplazar el corte local por '+next.name+' con última carga '+next.date+'?'))return;
-   localStorage.setItem(key,JSON.stringify(next));data=next;body.firstElementChild.remove();packages=o3Panel(body,"rc",data,()=>{offset=0;draw()});search.value='';filter.selectedIndex=offset=0;draw()
-  }catch(e){alert(e.name==='QuotaExceededError'?'Espacio local insuficiente. Se conservó el corte anterior.':e.message)}
-  finally{file.value='';file.disabled=false}
- };
  body.querySelector('button').onclick=()=>{
   if(!selection.length||!window.XLSX)return;
   const book=XLSX.utils.book_new();
@@ -360,7 +425,7 @@ function rcView(){
 
 function executiveRC(punch){
  let rc;
- try{rc=JSON.parse(localStorage.getItem('fc.rc.1.'+pid+'.'+user))}catch{}
+ rc=o3Local();
  const steps=Array.isArray(rc?.list)?rc.list:null;
  const valid=(steps||[]).filter(r=>r[8]>0&&r[7]>=0&&r[7]<=r[8]+1e-8);
  const complete=valid.filter(r=>r[7]>0&&r[7]>=r[8]-1e-8);
@@ -391,7 +456,7 @@ function executiveRC(punch){
  @media screen{#fcPanel #fcExecutive{color:#e3eff9;background:#081e30}#fcPanel #fcExecutive .fcGrid>div{background:#10344b!important;color:#dceef9!important;border:1px solid #28536a}#fcPanel #fcExecutive strong{color:#62dfcd!important}}
  @media print{#fcPanel:has(#fcExecutive),#fcPanel #fcExecutive *{color:black!important;background:white!important;box-shadow:none!important}#fcExecutive .fcGrid{display:grid;grid-template-columns:repeat(2,1fr)}#fcExecutive tr{break-inside:avoid}#fcExecutive{font-size:10pt}}
  </style><section id="fcExecutive"><div class="fcBar">${button('Actualizar','reload')+button('Imprimir / PDF','execPDF')+button('Informe detallado','execDetail')}</div>
- <p>Consulta del ${new Date().toLocaleDateString('es-AR')} · ${steps?'Parte local '+esc(rc.name)+' · Última carga diaria '+esc(rc.date):'Sin parte RC en este navegador'}</p>
+ <p>Consulta del ${new Date().toLocaleDateString('es-AR')} · ${steps?(sharedRC?'Parte compartido ':'Parte local ')+esc(rc.name)+' · Última carga diaria '+esc(rc.date):'Sin parte RC en este navegador'}</p>
  <div class="fcGrid">${card('ITR cerrados en Smart',pct(done,tasks.length))+card('Cerrados / total de ITR',tasks.length?done+' / '+tasks.length:'Sin datos')+card('Pasos RC completos / válidos',steps?complete.length+' / '+valid.length:'—')+card('Punch abiertos',open.length)}</div>
  <p>Punch abiertos por categoría · ${classes.join(' · ')}${other?' · Otros '+other:''}</p>
  <h3>Construcción y Calidad</h3>
@@ -405,7 +470,7 @@ function executiveRC(punch){
 let itrPackages=null;
 function render(){
  itrPackages=null;
- if(view==='Avance RC'&&smartQuality())return rcView();
+ if(view==='Avance RC'&&smartQuality()){rcView();uploadControl();return}
  let html='',list=rows;
  const punch=(state.punches||[]).map(p=>({kind:'Pendiente',data:{TAG:p.tag,Punch:p.id,Clase:p.categoria,Descripción:p.descripcion,Estado:p.estado==='CERRADO'?'Cerrado':'Abierto',Responsable:p.responsable,Vencimiento:p.fecha_objetivo}}));
  if(view==='Informe ejecutivo'&&smartQuality())return executiveRC(punch);
@@ -416,14 +481,14 @@ function render(){
  const card=(k,v)=>'<div><strong>'+v+'</strong>'+k+'</div>';
  html='<div class="fcGrid">'+card(smartQuality()?'Registros cerrados en Smart':'Registros realizados o presentados',stats.done+' / '+stats.total)+(scope==='quality'?card('Construcción completa',c+' / '+f.length)+card('Calidad finalizada',l+' / '+f.length)+card('Terminadas sin liberación',f.filter(r=>r.data.Construcción==='Completa'&&r.data.Calidad!=='Finalizada').length):'')+card('Punch abiertos',punch.filter(p=>p.data.Estado==='Abierto').length)+'</div><h3>Alertas del módulo</h3>';
  if(compact&&smartQuality()){
-  const rc=JSON.parse(localStorage.getItem('fc.rc.1.'+pid+'.'+user)||'null');
+  const rc=o3Local();
   const valid=rc?.list.filter(r=>r[8]>0&&r[7]>=0&&r[7]<=r[8]+1e-8)||[];
-  html='<div class="fcGrid">'+card('ITR cerrados en Smart',stats.done+' / '+stats.total)+card('Punch abiertos',punch.filter(p=>p.data.Estado==='Abierto').length)+(rc?card('Pasos RC con avance',rc.list.filter(r=>r[7]>0).length+' / '+rc.list.length)+card('Pasos RC completos',valid.filter(r=>r[7]>=r[8]-1e-8).length):'')+'</div><p>'+(rc?'Parte local · '+esc(rc.name)+' · Última carga diaria '+esc(rc.date):'Sin parte de Construcción en este navegador.')+' '+button(rc?'Ver avance RC':'Importar avance RC','rcDirect')+'</p><h3>Alertas de seguimiento y campo</h3>';
+  html='<div class="fcGrid">'+card('ITR cerrados en Smart',stats.done+' / '+stats.total)+card('Punch abiertos',punch.filter(p=>p.data.Estado==='Abierto').length)+(rc?card('Pasos RC con avance',rc.list.filter(r=>r[7]>0).length+' / '+rc.list.length)+card('Pasos RC completos',valid.filter(r=>r[7]>=r[8]-1e-8).length):'')+'</div><p>'+(rc?(sharedRC?'Parte compartido · ':'Parte local · ')+esc(rc.name)+' · Última carga diaria '+esc(rc.date):'Sin parte de Construcción en este navegador.')+' '+button(rc?'Ver avance RC':'Importar avance RC','rcDirect')+'</p><h3>Alertas de seguimiento y campo</h3>';
  }
  list=rows.concat(punch).filter(r=>alertOf(r.data))
  }else if(view==='Buscar'){
  list=rows.concat(punch,(state.tags||[]).map(t=>({kind:'Matriz',data:{TAG:t.tag,Descripción:t.descripcion,Sistema:t.sistema,Subsistema:t.subsistema}})));
- if(scope==='quality')list=list.concat(spoolRows.map(r=>({kind:'Spool',data:{Línea:r.line_number,ISO:r.isometric_number,Spool:r.spool_number,Estado:r.status}})),window.fcCombine(window.__FLECAP_TRACE_ROWS__||[],window.fcLive).map(t=>({kind:'Junta',data:{Línea:t.__line,ISO:t.__iso,Spool:t.__spool,Junta:t.__joint,Estado:t.__status}})),(state.flecapPipingQuality||[]).map?.(t=>({kind:'Línea',data:{Línea:t.line,Spool:t.spool}}))||[])
+ if(scope==='quality')list=list.concat(plannedLines.map(([area,line,ref,mat,n])=>({kind:'Línea prevista',data:{Línea:line,Descripción:[area,ref,mat,n+' pulg.'].filter(Boolean).join(' · '),Estado:line.includes('/')?'Compartida':/^\d{4}-/.test(line)?'Prevista':'Revisar'}})),spoolRows.map(r=>({kind:'Spool',data:{Línea:r.line_number,ISO:r.isometric_number,Spool:r.spool_number,Estado:r.status}})),window.fcCombine(window.__FLECAP_TRACE_ROWS__||[],window.fcLive).map(t=>({kind:'Junta',data:{Línea:t.__line,ISO:t.__iso,Spool:t.__spool,Junta:t.__joint,Estado:t.__status}})),(state.flecapPipingQuality||[]).map?.(t=>({kind:'Línea',data:{Línea:t.line,Spool:t.spool}}))||[])
  }else if(schemas[view])list=rows.filter(r=>r.kind===view);
  else if(group==='Informes'){
  let start=view==='Parte diario'?day():view==='Últimos 7 días'?day(-6):null;
@@ -446,6 +511,7 @@ function render(){
  }
  if(compact&&view==='Buscar')id('fcFind').before(Object.assign(document.createElement('button'),{textContent:'Ver ficha TAG / QR',type:'button',onclick:()=>open('Inicio','Ficha TAG')}));
  if(smartQuality()&&view==='ITR')itrPackages=o3Panel(id('fcBody'),'itr',o3Local(),()=>{page=0;draw()});
+ uploadControl();
  id('fcFind').oninput=()=>{page=0;filters[pid+scope+view]=id('fcFind').value;draw()};draw()
 }
 let selection=[];
@@ -741,3 +807,4 @@ if(pid==='rio-tinto-cm6003'){
 }
 setInterval(install,1400);install();
 })();
+
