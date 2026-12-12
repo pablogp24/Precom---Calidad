@@ -347,10 +347,17 @@ function render(list){
  const cards=list.map(p=>`<article class="card"><div class="status"><i></i>Proyecto habilitado</div><div class="company">${esc(p.company||'PECOM')}</div><h2>${esc(p.name||'Proyecto')}</h2><div class="meta">Acceso asignado a ${esc(currentEmail)}</div><button class="open" data-id="${esc(p.id)}">ABRIR OBRA →</button></article>`).join('');
  const add=currentRole==='admin'?`<article class="newcard show" id="newProjectCard"><div><b>+</b><span>NUEVA OBRA</span><small>Crear proyecto FLECAP</small></div></article>`:'';
  $('projectGrid').innerHTML=(cards||add)?cards+add:'<div class="noobras">' + '<div class="noobras-badge">Cuenta activa</div>' + '<h2>Todavía no tenés proyectos asignados</h2>' + '<p>Tu cuenta <b>'+esc(currentEmail)+'</b> está activa y autorizada en FLECAP, pero todavía no tiene ninguna obra asignada. Esto no es un error: simplemente estás esperando a que el administrador te asigne una.</p>' + '<p>En cuanto asigne la obra, va a aparecer en esta pantalla y podrás abrirla con un solo clic.</p>' + '<ul class="noobras-steps">' + '<li data-n="1"><b>Pedí la asignación</b>Escribile al administrador con tu correo y el nombre de la obra.</li>' + '<li data-n="2"><b>Verificá tu correo</b>Debe coincidir con el usuario habilitado en FLECAP.</li>' + '<li data-n="3"><b>Actualizá esta pantalla</b>La obra asignada aparecerá sola, sin volver a iniciar sesión.</li>' + '</ul></div>';
- sb.rpc('fc_summary').then(({data})=>{if(!data)return;document.querySelectorAll('.open').forEach(b=>{const row=data.find(x=>x.project_id===b.dataset.id);if(row)b.previousElementSibling.textContent='Campo · '+row.liberadas+'/'+row.total+' finalizadas · '+row.pendientes+' pendientes de cierre'})}).catch(()=>{});
+ sb.rpc('fc_summary').then(({data})=>{if(!data)return;document.querySelectorAll('.open').forEach(b=>{const row=data.find(x=>x.project_id===b.dataset.id);if(row&&b.dataset.id!=='rio-tinto-cm6003')b.previousElementSibling.textContent='Campo · '+row.liberadas+'/'+row.total+' finalizadas · '+row.pendientes+' pendientes de cierre'})}).catch(()=>{});
  document.querySelectorAll('.open').forEach(b=>b.onclick=async()=>{
-  const p=list.find(x=>String(x.id)===String(b.dataset.id));if(!p)return;
+  const p=list.find(x=>String(x.id)===String(b.dataset.id));if(!p||b.disabled)return;
+  const buttons=[...document.querySelectorAll('.open')];
+  const reset=()=>{buttons.forEach(el=>el.disabled=false);b.textContent='ABRIR OBRA'};
+  buttons.forEach(el=>el.disabled=true);b.textContent='Validando acceso…';
+  window.addEventListener('pageshow',reset,{once:true});
   try{
+    const session=await Promise.race([sb.auth.getSession(),new Promise((_,reject)=>setTimeout(()=>reject(Error()),12000))]);
+    if(session.error||!session.data?.session?.user?.email||norm(session.data.session.user.email)!==currentEmail){reset();location.reload();return}
+    b.textContent='Abriendo obra…';
     // Preparar la obra en el mismo catálogo que usa el index estable.
     // Esto se hace DESDE EL PORTAL, antes de navegar, para no tocar el arranque
     // de la APP que ya comprobamos que autentica correctamente.
@@ -367,20 +374,10 @@ function render(list){
     }catch(_catalogErr){}
     localStorage.setItem('flecap_portal_handoff',JSON.stringify({email:currentEmail,role:currentRole,project:p.id,ts:Date.now()}));
     try{sessionStorage.setItem('flecap_portal_handoff_tab',JSON.stringify({email:currentEmail,role:currentRole,project:p.id,ts:Date.now()}))}catch(_hm){}
-    try{
-      // Guardar la sesión (si existe) para que la obra la reutilice al abrirse.
-      const sr=await sb.auth.getSession();
-      const s=sr&&sr.data&&sr.data.session;
-      if(s&&s.access_token&&s.refresh_token){
-        localStorage.setItem('flecap_portal_auth',JSON.stringify({
-          access_token:s.access_token,
-          refresh_token:s.refresh_token,
-          ts:Date.now()
-        }));
-      }
-    }catch(_sessErr){}
-  }catch(e){}
-  location.href=routeFor(p)
+    const s=session.data.session;
+    localStorage.setItem('flecap_portal_auth',JSON.stringify({access_token:s.access_token,refresh_token:s.refresh_token,ts:Date.now()}));
+    location.href=routeFor(p)
+  }catch(e){reset();b.previousElementSibling.textContent='No se pudo abrir la obra. Verificá la conexión y el almacenamiento del navegador y reintentá.'}
 });
  const nc=$('newProjectCard');if(nc)nc.onclick=()=>{$('newProjectName').value='';$('newProjectMsg').textContent='';$('newProjectModal').classList.remove('hidden');$('newProjectName').focus()};
 }
