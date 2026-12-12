@@ -6,20 +6,20 @@ const mod=()=>document.body.dataset.flecapModule==='precom'?'precom':'quality';
 const day=(n=0)=>{let d=new Date();d.setDate(d.getDate()+n);return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 const schemas={
  Campo:{TAG:1,Actividad:1,Disciplina:0,Sistema:0,Subsistema:0,IWP:0,Paquete:0,Construcción:'Pendiente|En ejecución|Completa',Calidad:'Pendiente|En proceso de carga en SC|Finalizada',Inspección:'Pendiente|Realizada|Observada',Smart:'Pendiente|Pendiente de firma|Cargado|Firmado',ITR:0,Worley:'Pendiente|Verificado|Observado'},
- Documentos:{Código:1,Título:1,Tipo:'Procedimiento|Instructivo|PIE/ITP|Plan de calidad|RFI|NCR|PNC|Plano|Otro',Revisión:1,Estado:'No enviado|En revisión|Aprobado|Aprobado con comentarios|Rechazado|Respondido|Cerrado|Sin estado',Envío:'date',Respuesta:'date',InEight:0,Transmittal:0,Comentarios:0},
+ Documentos:{TAG:0,Código:1,Título:1,Tipo:'Procedimiento|Instructivo|PIE/ITP|Plan de calidad|RFI|NCR|PNC|Plano|Otro',Revisión:1,Estado:'No enviado|En revisión|Aprobado|Aprobado con comentarios|Rechazado|Respondido|Cerrado|Sin estado',Envío:'date',Respuesta:'date',InEight:0,Transmittal:0,Comentarios:0},
  Equipos:{TAG:1,Paquete:0,Recepción:'date',Remito:0,'Packing list':0,IOM:0,Ubicación:0,Estado:'Pendiente|Recibido|Con observaciones|Preservado|Entregado',Intervención:0,'Último control':'date'},
- Cierre:{Sistema:1,Subsistema:1,Tipo:'Dossier|RFC|RFSU|Acta',Número:1,Estado:'Pendiente|En preparación|Presentado|Observado|Firmado',Fecha:'date',Enlace:'url'},
+ Cierre:{Sistema:1,Subsistema:1,Tipo:'Dossier|MC|RFC|RFSU|Acta',Número:1,Estado:'Pendiente|En preparación|Presentado|Observado|Firmado',Fecha:'date',Enlace:'url'},
  Punch:{TAG:1,Punch:1,Acción:1},
  ITR:{TAG:1,Registro:1,Resultado:'Pendiente|Aceptado|Observado|Rechazado',Fecha:'date'}
 };
 for(const [k,s] of Object.entries(schemas))Object.assign(s,{Responsable:0,[k==='Equipos'?'Próximo control':'Vencimiento']:'date',Observaciones:0});
 const groups={
- Inicio:['Resumen','Buscar','Indicadores'],
+ Inicio:['Resumen','Ficha TAG','Buscar','Indicadores'],
  Calidad:['Matriz','Campo','ITR','Documentos','Equipos','Nuevo registro','Excel'],
  Piping:['Seguimiento','Trazabilidad'],
  Precomisionado:['Matriz','ITR','Nuevo registro','Excel'],
  'Punch List':['Pendientes','Punch'],
- 'Sistemas y cierre':['Sistemas / Actas','Cierre'],
+ 'Sistemas y cierre':['Preparación de entrega','Sistemas / Actas','Cierre'],
  Informes:['Informe de avance','Parte diario','Últimos 7 días','Dossier'],
  Administración:['Maestro','Historial','Usuarios','Mantenimiento','Configuración','Respaldo']
 };
@@ -93,7 +93,7 @@ async function open(g,t){
  if(view==='Juntas y spools'){id('fcBody').innerHTML='<iframe title="Juntas y spools" src="/soldadura-rio-tinto.html?panel=1"></iframe>';return}
  const seq=generation;id('fcStatus').textContent='Actualizando registros…';
  try{
- guard();let result=await readAll();if(seq===generation&&scope==='quality'&&pid==='rio-tinto-cm6003'&&['ITR','Buscar','Resumen'].includes(view)){const sc=await readAll('fc_sc_tasks');for(const r of sc)r.data.Resultado=r.data['Estado SC']==='Closed'?'Realizado':'Pendiente';result.push(...sc.map(x=>({...x,sc:true})));}if(seq!==generation)return;guard();rows=smartQuality()?result.filter(r=>r.kind!=='ITR'||r.sc):result;stamp=new Date().toLocaleTimeString('es-AR');
+ guard();let result=await readAll();if(seq===generation&&scope==='quality'&&pid==='rio-tinto-cm6003'&&!['Respaldo','Documentos','Equipos','Punch'].includes(view)){const sc=await readAll('fc_sc_tasks');for(const r of sc)r.data.Resultado=closed(r.data)?'Realizado':'Pendiente';result.push(...sc.map(x=>({...x,sc:true})));}if(seq!==generation)return;guard();rows=smartQuality()?result.filter(r=>r.kind!=='ITR'||r.sc):result;prepare();stamp=new Date().toLocaleTimeString('es-AR');
  id('fcStatus').textContent='Última consulta · '+stamp+(pipingError?' · '+pipingError:'');
  if(view==='Respaldo'){id('fcBody').innerHTML='<p>Seguimiento de obra del módulo activo, con versiones y fotos.</p>'+button('Descargar JSON','backup');return}
  render()
@@ -101,6 +101,7 @@ async function open(g,t){
 }
 const due=d=>d.Vencimiento||d['Próximo control'];
 function alertOf(d){
+ if(d.Calidad==='Sin verificar')return 'Revisar vínculo Smart';
  if(d.Construcción==='Completa'&&d.Calidad!=='Finalizada')return 'Falta liberación';
  if(d.Calidad==='Finalizada'&&d.Smart==='Pendiente')return 'Falta carga SC';
  if(d.Smart==='Pendiente de firma')return 'Falta firma';
@@ -110,11 +111,12 @@ function alertOf(d){
 function render(){
  let html='',list=rows;
  const punch=(state.punches||[]).map(p=>({kind:'Pendiente',data:{TAG:p.tag,Punch:p.id,Clase:p.categoria,Descripción:p.descripcion,Estado:p.estado==='CERRADO'?'Cerrado':'Abierto',Responsable:p.responsable,Vencimiento:p.fecha_objetivo}}));
- if(view==='Resumen'){
+ if(view==='Ficha TAG')return ficha(punch);
+ if(view==='Preparación de entrega'){list=readiness(punch);html='<p>Control previo del módulo activo. Se detallan registros pendientes, punch abiertos y documentos sin firma. La autorización de entrega corresponde al responsable del proyecto.</p>'}else  if(view==='Resumen'){
  let f=rows.filter(r=>r.kind==='Campo'),c=f.filter(r=>r.data.Construcción==='Completa').length,l=f.filter(r=>r.data.Calidad==='Finalizada').length;
- const tasks=rows.filter(r=>r.sc),stats=smartQuality()?{done:tasks.filter(r=>r.data['Estado SC']==='Closed').length,total:tasks.length}:progressForTags(state.tags||[]);
+ const tasks=rows.filter(r=>r.sc),stats=smartQuality()?{done:tasks.filter(r=>closed(r.data)).length,total:tasks.length}:progressForTags(state.tags||[]);
  const card=(k,v)=>'<div><strong>'+v+'</strong>'+k+'</div>';
- html='<div class="fcGrid">'+card(smartQuality()?'Registros cerrados en Smart':'Registros realizados o presentados',stats.done+' / '+stats.total)+(scope==='quality'?card('Construcción completa',c+' / '+f.length)+card('Calidad finalizada',l+' / '+f.length)+card('Brecha de avance',f.length?((c-l)*100/f.length).toFixed(1)+' pp':'—'):'')+card('Punch abiertos',punch.filter(p=>p.data.Estado==='Abierto').length)+'</div><h3>Alertas del módulo</h3>';
+ html='<div class="fcGrid">'+card(smartQuality()?'Registros cerrados en Smart':'Registros realizados o presentados',stats.done+' / '+stats.total)+(scope==='quality'?card('Construcción completa',c+' / '+f.length)+card('Calidad finalizada',l+' / '+f.length)+card('Terminadas sin liberación',f.filter(r=>r.data.Construcción==='Completa'&&r.data.Calidad!=='Finalizada').length):'')+card('Punch abiertos',punch.filter(p=>p.data.Estado==='Abierto').length)+'</div><h3>Alertas del módulo</h3>';
  list=rows.concat(punch).filter(r=>alertOf(r.data))
  }else if(view==='Buscar'){
  list=rows.concat(punch,(state.tags||[]).map(t=>({kind:'Matriz',data:{TAG:t.tag,Descripción:t.descripcion,Sistema:t.sistema,Subsistema:t.subsistema}})));
@@ -122,7 +124,7 @@ function render(){
  }else if(schemas[view])list=rows.filter(r=>r.kind===view);
  else if(group==='Informes'){
  let start=view==='Parte diario'?day():view==='Últimos 7 días'?day(-6):null;
- list=rows.filter(r=>!start||new Date(r.updated_at)>=new Date(start+'T00:00:00'));
+ list=rows.filter(r=>!r.sc||view!=='Dossier').filter(r=>!start||new Date(r.updated_at)>=new Date(start+'T00:00:00'));
  html='<p>'+esc(start?start+' al '+day()+' · Última modificación por registro':'Corte al '+day()+' · Filtrá por sistema o TAG')+'</p>';
  }
  filtered=list;
@@ -141,19 +143,21 @@ function draw(print=false){
  selection=filtered.filter(r=>!term||norm(Object.values(flatten(r)).join(' ')).includes(term));
  let keys=schemas[view]?Object.keys(flatten({kind:view,data:{...schemas[view],Envío:view==='Documentos'?day():undefined}})).filter(k=>k!=='Envío'||view==='Documentos'):['Registro','Referencia','Detalle','Estado','Responsable','Alerta','Actualización'];
  const start=print?0:page*60;
+ if(view==='Campo'&&smartQuality())keys.splice(keys.indexOf('ITR')+1,0,'Base');
  if(view==='ITR'&&filtered.some(r=>r.sc))keys=['TAG','Registro','Estado SC','Task ID','Disciplina','Modelo','Cierre','Cerrado por','Resultado','Fecha','Responsable','Observaciones'];
+ if(view==='Preparación de entrega')keys=['Sistema','Subsistema','Registros','Estado','Detalle'];
  id('fcResults').innerHTML='<p>'+selection.length+' registros '+(page?button('Anterior','prev'):'')+(start+60<selection.length?button('Siguiente','next'):'')+'</p><div class="fcScroll"><table><thead><tr><th></th>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+selection.slice(start,print?undefined:start+60).map((r,i)=>{
- const d=flatten(r),vs=schemas[view]?keys.map(k=>d[k]):[r.kind,d.TAG||d.Código||d.Línea||d.Subsistema,d.Actividad||d.Título||d.Descripción||d.Intervención||d.Acción||d.Registro||d.Número||[d.ISO,d.Spool,d.Junta].filter(Boolean).join(' / '),d.Estado||d.Resultado||[d.Construcción,d.Calidad,d.Smart].filter(Boolean).join(' / '),d.Responsable,d.Alerta,d.Actualización];
- return '<tr><td>'+(r.id?button('Ver','row'+(i+start)):'')+'</td>'+vs.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'
+ const d=flatten(r),vs=schemas[view]||view==='Preparación de entrega'?keys.map(k=>d[k]):[r.kind,d.TAG||d.Código||d.Línea||d.Subsistema,d.Actividad||d.Título||d.Descripción||d.Intervención||d.Acción||d.Registro||d.Número||[d.ISO,d.Spool,d.Junta].filter(Boolean).join(' / '),d.Estado||d.Resultado||[d.Construcción,d.Calidad,d.Smart].filter(Boolean).join(' / '),d.Responsable,d.Alerta,d.Actualización];
+ return '<tr><td>'+(d.TAG?button('Ficha','tag'+(i+start)):'')+(r.id?button('Ver','row'+(i+start)):'')+'</td>'+vs.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'
  }).join('')+'</tbody></table></div>'
 }
 
-async function edit(r){
+async function edit(r,createKind){
  if(r?.sc){
  id('fcBody').innerHTML='<h3>Smart Completions · Solo lectura</h3><dl>'+Object.entries(r.data).map(([k,v])=>'<dt><b>'+esc(k)+'</b></dt><dd>'+esc(v)+'</dd>').join('')+'</dl>'+button('Volver','tab'+view);
  return
  }
- let kind=r?.kind||view,d=r?.data||{},write=access[scope]==='edit',seq=generation;
+ let kind=r?.kind||createKind||view,d=r?.original||r?.data||(createKind?{TAG:focusTag}:{}),write=access[scope]==='edit',seq=generation;
  let img='';
  if(r){
  const a=await sb().from('fc_obra').select('photo').eq('id',r.id).eq('version',r.version).single();if(seq!==generation)return;
@@ -167,6 +171,7 @@ async function edit(r){
  }).join('');
  id('fcBody').innerHTML='<h3>'+esc(titles[kind]||kind)+(r?' · v'+r.version:'')+'</h3><form id="fcForm"><fieldset '+(write?'':'disabled')+'>'+fields+'<datalist id="fcTags">'+(state.tags||[]).map(t=>'<option value="'+esc(t.tag)+'">').join('')+'</datalist>'+(write?'<label>Foto de evidencia<input id="fcFile" type="file" accept="image/jpeg,image/png,image/webp"></label>':'')+'</fieldset><img id="fcPhoto" alt="Evidencia" '+(img?'src="'+esc(img)+'"':'hidden')+'><div class="fcBar">'+(write?'<button>Guardar</button>':'')+button('Volver','reload')+'</div></form>';
  const form=id('fcForm');form.oninput=()=>dirty=true;
+ if(smartQuality()&&kind==='Campo'){for(const k of ['Calidad','Smart'])form.elements[k].closest('label').hidden=true;form.elements.ITR.placeholder='Task ID exacto o vacío para todo el TAG';form.elements.ITR.closest('label').append('Se calcula desde Smart. Sin Task ID se evalúa el TAG completo.');}
  if(kind==='Punch')form.elements.Punch.onchange=()=>{form.elements.TAG.value=(state.punches||[]).find(p=>String(p.id)===form.elements.Punch.value)?.tag||''};
  form.onsubmit=async e=>{
  e.preventDefault();if(!write||busy)return;
@@ -192,6 +197,9 @@ async function edit(r){
 dlg.onclick=async e=>{
  const a=e.target.dataset.fc;if(!a||busy)return;
  try{
+ if(a==='qr')return await scan();
+ if(a.startsWith('tag')){focusTag=selection[Number(a.slice(3))].data.TAG;return await open('Inicio','Ficha TAG')}
+ if(a==='evidence'||a==='activity')return await edit(null,a==='activity'?'Campo':'Punch');
  if(a==='close')return close();
  if(a.startsWith('tab'))return await open(group,a.slice(3));
  if(a==='reload')return await open(group,view);
@@ -245,7 +253,7 @@ function install(){
  const menu=q('#flecapModernSidebar .fm-menu');
  if(!menu)return;
  if(dlg.open&&(user!==window.PECOM_CURRENT_EMAIL||scope!==mod()||pid!==(localStorage.getItem('flecap_active_project_v1')||'legacy'))){generation++;dirty=false;dlg.close();dlg.replaceChildren()}
- if(!window.PECOM_CURRENT_EMAIL||!sb()){if(id('fcMenu')){id('fcMenu').remove();menu.classList.remove('fcLegacy');window.fcLive=[];window.fcSpools=spoolRows=[];user='';liveOwner='';dlg.close();dlg.replaceChildren()}return}
+ if(!window.PECOM_CURRENT_EMAIL||!sb()){focusTag='';taskIndex.clear();tagIndex.clear();if(id('fcMenu')){id('fcMenu').remove();menu.classList.remove('fcLegacy');window.fcLive=[];window.fcSpools=spoolRows=[];user='';liveOwner='';dlg.close();dlg.replaceChildren()}return}
  let key=[window.PECOM_CURRENT_EMAIL,window.PECOM_ROLE,mod(),document.body.dataset.flecapModuleAccess].join(':');
  if(id('fcMenu')?.dataset.key===key)return;
  user=window.PECOM_CURRENT_EMAIL;
@@ -255,9 +263,94 @@ function install(){
  if(admin())access[mod()]='edit';else if(window.PECOM_ROLE==='viewer')for(const m of Object.keys(access))if(access[m]==='edit')access[m]='view';
  if(liveOwner!==key){liveOwner=key;window.fcLive=[];window.fcSpools=spoolRows=[];piping()}
  let bar=id('fcMenu')||document.createElement('div');bar.id='fcMenu';bar.dataset.key=key;
- bar.innerHTML=Object.keys(groups).filter(g=>g==='Administración'?admin():g==='Precomisionado'?access.precom!=='none':['Calidad','Piping'].includes(g)?access.quality!=='none':true).map(g=>button(g,'group')).join('');
- bar.onclick=e=>{if(e.target.dataset.fc)open(e.target.textContent).catch(e=>alert(e.message))};
+ bar.innerHTML=button('Ficha TAG','quick')+Object.keys(groups).filter(g=>g==='Administración'?admin():g==='Precomisionado'?access.precom!=='none':['Calidad','Piping'].includes(g)?access.quality!=='none':true).map(g=>button(g,'group')).join('');
+ bar.onclick=e=>{if(e.target.dataset.fc)(e.target.dataset.fc==='quick'?open('Inicio','Ficha TAG'):open(e.target.textContent)).catch(e=>alert(e.message))};
  menu.before(bar);menu.classList.add('fcLegacy')
+}
+
+const keyOf=v=>norm(String(v??'').trim()),closed=d=>keyOf(d['Estado SC'])==='closed';
+let focusTag='',tagIndex=new Map(),taskIndex=new Map();
+function prepare(){
+ tagIndex=new Map();taskIndex=new Map();
+ for(const t of state.tags||[])if(t.tag)tagIndex.set(keyOf(t.tag),t);
+ for(const r of rows)if(r.sc){
+ const k=keyOf(r.data.TAG);if(!k)continue;
+ if(!taskIndex.has(k))taskIndex.set(k,[]);
+ taskIndex.get(k).push(r.data);
+ }
+ if(!smartQuality())return;
+ for(const r of rows)if(r.kind==='Campo'){
+ const d=r.data, ref=keyOf(d.ITR),all=taskIndex.get(keyOf(d.TAG))||[];
+ const tasks=ref?all.filter(x=>keyOf(x['Task ID'])===ref):all;
+ r.original={...d};
+ if(!tasks.length||ref&&tasks.length!==1||tasks.some(x=>!keyOf(x['Estado SC']))){d.Calidad='Sin verificar';d.Smart='Revisar TAG / Task ID';continue}
+ const n=tasks.filter(closed).length;
+ d.Calidad=n===tasks.length?'Finalizada':n?'En proceso de carga en SC':'Pendiente';
+ d.Smart=n===tasks.length?'Firmado':n+' / '+tasks.length+' cerrados';
+ d.Base=ref?'Task ID '+d.ITR:'Todos los ITR del TAG';
+ }
+}
+function readiness(punch){
+ const groups=new Map(),result=[];
+ function groupOf(s,b){let k=JSON.stringify([keyOf(s),keyOf(b)]);if(!groups.has(k))groups.set(k,{Sistema:s,Subsistema:b,tags:[],docs:[]});return groups.get(k)}
+ for(const t of tagIndex.values())groupOf(t.sistema,t.subsistema).tags.push(t);
+ for(const r of rows)if(r.kind==='Cierre')groupOf(r.data.Sistema,r.data.Subsistema).docs.push(r.data);
+ const punches=new Map();
+ for(const r of punch)if(r.data.Estado==='Abierto'){const k=keyOf(r.data.TAG);if(!punches.has(k))punches.set(k,[]);punches.get(k).push(r.data)}
+ for(const g of groups.values()){
+ const {Sistema,Subsistema,tags,docs}=g,issues=[];
+ let total=0,done=0;
+ if(!Sistema||!Subsistema||!tags.length)issues.push('Verificar asignación de sistema y TAG');
+ for(const t of tags){
+ const k=keyOf(t.tag);
+ const checks=smartQuality()?(taskIndex.get(k)||[]).map(d=>[closed(d),d.Registro||d['Task ID'],d.Responsable]):applicableMasters(t).map(m=>{const i=inst(t,m);return [i.estado==='REALIZADO',m.nombre||m.id,i.responsable]});
+ if(!checks.length)issues.push(t.tag+' · Sin registros vinculados');
+ for(const [ok,name,owner] of checks){total++;if(ok)done++;else issues.push([t.tag,name,owner].filter(Boolean).join(' · '))}
+ for(const p of punches.get(k)||[])issues.push([t.tag,'Punch '+(p.Clase||'sin clase'),p.Punch,p.Responsable].filter(Boolean).join(' · '));
+ }
+ for(const type of ['MC','RFC','Dossier','RFSU','Acta']){
+ const matches=docs.filter(d=>d.Tipo===type);
+ if(!matches.length)issues.push(type+' sin vincular');
+ for(const d of matches)if(d.Estado!=='Firmado')issues.push([type,d.Número,d.Estado,d.Responsable].filter(Boolean).join(' · '));
+ }
+ result.push({kind:'Revisión',data:{Sistema,Subsistema,Registros:done+' / '+total,Estado:issues.length?'Revisar':'Para validación',Detalle:issues.join('\n')||'Verificar con responsable de entrega'}});
+ }
+ return result
+}
+function ficha(punch){
+ const list=rows.concat(punch),tags=new Map([...tagIndex].map(([k,t])=>[k,t.tag]));
+ for(const r of list)if(r.data.TAG)tags.set(keyOf(r.data.TAG),r.data.TAG);
+ const t=tagIndex.get(keyOf(focusTag)),active=tags.get(keyOf(focusTag));
+ const data=active?list.filter(r=>keyOf(r.data.TAG)===keyOf(active)||r.kind==='Cierre'&&t?.subsistema&&keyOf(r.data.Subsistema)===keyOf(t.subsistema)&&keyOf(r.data.Sistema)===keyOf(t.sistema)):[];
+ const tasks=data.filter(r=>r.sc),n=tasks.filter(r=>closed(r.data)).length;
+ id('fcBody').innerHTML='<div class="fcBar"><input type="search" id="fcTagQuery" aria-label="Buscar TAG" placeholder="Escribí el TAG o usá un lector" value="'+esc(active)+'">'+button('Leer QR','qr')+button('Actualizar','reload')+'</div><div id="fcChoices"></div><div id="fcDetail"></div>';
+ const input=id('fcTagQuery'),choices=id('fcChoices');
+ function choose(v){focusTag=v;ficha(punch)}
+ input.oninput=()=>{
+ id('fcDetail').replaceChildren();choices.replaceChildren();
+ const hits=[...tags].filter(([k])=>k.includes(keyOf(input.value))).slice(0,30);
+ if(!hits.length)choices.textContent='Sin coincidencias en este módulo';
+ for(const [,v] of hits){const b=document.createElement('button');b.textContent=v;b.onclick=()=>choose(v);choices.append(b)}
+ };
+ input.onkeydown=e=>{if(e.key==='Enter'){const v=tags.get(keyOf(input.value));if(v)choose(v);else if(choices.children.length===1)choices.firstChild.click()}};
+ if(!active){input.oninput();return}
+ selection=data;
+ id('fcDetail').innerHTML='<h3>'+esc([active,t?.descripcion,t?.sistema,t?.subsistema].filter(Boolean).join(' · '))+'</h3><p>'+esc((smartQuality()?n+' / '+tasks.length+' ITR cerrados en Smart · ':'')+data.filter(r=>r.kind==='Pendiente'&&r.data.Estado==='Abierto').length+' punch abiertos')+'</p><div class="fcBar">'+button('Excel','xls')+(access[scope]==='edit'?button('Agregar evidencia de punch','evidence')+(scope==='quality'?button('Registrar actividad','activity'):''):'')+'</div>'+data.map((r,i)=>'<article class="fcItem"><b>'+esc(r.sc?'Smart Completions':r.kind)+'</b> '+esc([r.data.Registro||r.data.Título||r.data.Actividad||r.data.Descripción||r.data.Tipo||r.data.Acción||r.data.Paquete,r.data['Estado SC']||r.data.Estado||r.data.Resultado,r.data.Construcción,r.data.Calidad,r.data.Responsable,alertOf(r.data)].filter(Boolean).join(' · '))+(r.id?button('Ver','row'+i):'')+'</article>').join('')+(data.length?'':'Sin actividades asociadas.');
+}
+async function scan(){
+ if(!window.BarcodeDetector||!navigator.mediaDevices)throw Error('Este navegador no admite lectura QR. Ingresá el TAG o usá un lector externo.');
+ const input=id('fcTagQuery'),reader=new BarcodeDetector({formats:['qr_code']}),video=document.createElement('video'),stop=document.createElement('button');
+ const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}});
+ try{
+ video.srcObject=stream;video.playsInline=true;video.style.width='100%';stop.textContent='Cancelar lectura';stop.onclick=()=>video.remove();input.parentElement?.after(video,stop);
+ if(!video.isConnected)return;await video.play();
+ const end=Date.now()+20000;
+ while(video.isConnected&&dlg.open&&Date.now()<end){
+ const [code]=await reader.detect(video);
+ if(code&&input.isConnected){input.value=code.rawValue.trim();input.oninput();input.onkeydown({key:'Enter'});break}
+ await new Promise(resolve=>setTimeout(resolve,220))
+ }
+ }finally{stream.getTracks().forEach(t=>t.stop());video.remove();stop.remove()}
 }
 
 const smartQuality=()=>pid==='rio-tinto-cm6003'&&mod()==='quality';
