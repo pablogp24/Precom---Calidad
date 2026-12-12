@@ -74,3 +74,30 @@ html.pecom-light #fcMenu button:hover{color:white}
 #fcPanel .fcHead :is(h2,small){color:white;overflow-wrap:anywhere}
 #fcPanel #fcBody{min-width:0;overflow-wrap:anywhere}
 }
+
+@media screen {
+ html body dialog#fcPanel[open]{
+  color-scheme:dark;background:#081e30!important;color:#e3eff9!important;
+  scrollbar-color:#42647b #081e30;
+ }
+ #fcPanel[open] :is(#fcBody,.fcBar,.fcScroll,#fcResults,table,form,fieldset,article,iframe){
+  background:#081e30!important;color:#e3eff9!important
+ }
+ #fcPanel[open] .fcHead{background:#0b2b45!important;border-bottom:1px solid #28506b}
+ #fcPanel[open] :is(h2,h3,label,legend,p,small,dt,dd){color:#e3eff9!important}
+ #fcPanel[open] #fcStatus{color:#afcadd!important}
+ #fcPanel[open] :is(strong,a){color:#75d9fa!important}
+ #fcPanel[open] :is(.fcGrid div,input,textarea,select,option,td){
+  background:#102d43!important;color:#e3eff9!important;border-color:#365973!important
+ }
+ #fcPanel[open] .fcGrid div{border-top-color:#25a7c3!important}
+ #fcPanel[open] :is(input,textarea)::placeholder{color:#aec6d7!important;opacity:1}
+ #fcPanel[open] :is(th,button){background:#164463!important;color:#f4fbff!important;border-color:#345b75!important}
+ #fcPanel[open] :is(button:hover,button[data-fc=new],form button:not([type])){background:#086c90!important}
+ #fcPanel[open] button:disabled{opacity:.6}
+ #fcPanel[open] :focus-visible{outline:2px solid #61cce9;outline-offset:1px}
+ #fcPanel[open] tbody tr:nth-child(even) td{background:#0d263a!important}
+ #fcPanel[open] tbody tr:hover td{background:#1b425c!important}
+ #fcPanel[open] #rcTable td[style*="font-weight"]{color:#ffca7b!important}
+ #fcPanel[open] .fcItem{border-color:#315167}
+}
