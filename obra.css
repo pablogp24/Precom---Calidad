@@ -44,3 +44,17 @@ html.pecom-light #fcMenu button:hover{color:white}
  #fcPanel .fcHead{position:sticky;top:0;z-index:5;gap:8px}
  #fcPanel .fcScroll{max-height:calc(100vh - 315px);max-height:max(45dvh,100dvh - 315px)}
 }
+
+@media screen {
+ html body :is(.modal,.flecap-disc-modal,#fhModal){
+   inset:0!important;padding:0!important;box-sizing:border-box!important;
+ }
+ html body :is(.modal .modalbox,.flecap-disc-modal .flecap-disc-dialog,#fhModal .fh-modal-box,dialog#fcPanel[open]){
+   width:100%!important;max-width:none!important;height:100vh!important;height:100dvh!important;
+   max-height:none!important;margin:0!important;border-radius:0!important;
+   box-sizing:border-box!important;overflow:auto!important;overscroll-behavior:contain;
+ }
+ #fcPanel[open]:has(#fcBody > iframe){display:flex;flex-direction:column}
+ #fcPanel #fcBody:has(> iframe){flex:1 0 45dvh;display:flex}
+ #fcPanel #fcBody > iframe{height:auto;flex:1;min-width:0}
+}
