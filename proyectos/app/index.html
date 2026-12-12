@@ -6826,6 +6826,7 @@ function applyPecomRole(role){
       text.includes("configuración");
 
     const safeViewer =
+      el.closest("#fcMenu") || (el.closest("#fcPanel") && (el.id==="fcFind" || (el.dataset.fc && el.dataset.fc!=="new" && el.dataset.fc!=="backup"))) ||
       el.closest("#cloudLogin") || el.closest("#cloudLoginOverlay") ||
       el.hasAttribute("data-close") ||
       /* Solo lectura puede navegar e interactuar con controles de consulta. */
