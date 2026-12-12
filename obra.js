@@ -75,11 +75,16 @@ function header(){
  dlg.innerHTML='<div class="fcHead"><div><small>FLECAP · '+esc(pid)+' / '+(scope==='quality'?'Calidad':'Precomisionado')+'</small><h2>'+esc(titles[view]||view)+'</h2></div>'+button('Cerrar','close')+'</div><div class="fcBar">'+groups[group].filter(t=>admin()||!['Usuarios','Maestro','Configuración','Historial','Respaldo'].includes(t)&& (t!=='Nuevo registro'||access[scope]==='edit')).map(t=>button(titles[t]||t,'tab'+t)).join('')+'</div><div role="status" id="fcStatus"></div><div id="fcBody"></div>';show()
 }
 function error(e){id('fcStatus').textContent=/fetch|network|offline/i.test(e.message)?'Sin conexión al servidor. Conservá esta ventana abierta y verificá la red.':e.message}
-async function readAll(table='fc_obra',photos=false){
+async function readAll(table='fc_obra',photos=false,kind=null){
+ const seq=generation,owner=user,moduleName=scope;
  let out=[];
  for(let i=0;;){
  guard();
- let r=await sb().from(table).select(photos?'*':'id,kind,data,version,updated_at,author').eq('project_id',pid).eq('module',scope).order('id').order('version').range(i,i+(photos?9:249));
+ if(seq!==generation||owner!==user||scope!==moduleName)throw Error('Consulta cancelada');
+ let query=sb().from(table).select(photos?'*':'id,kind,data,version,updated_at,author').eq('project_id',pid).eq('module',moduleName);
+ if(kind)query=query.eq('kind',kind);
+ const r=await query.order('id').order('version').range(i,i+(photos?9:999));
+ if(seq!==generation||owner!==user||scope!==moduleName)throw Error('Consulta cancelada');
  if(r.error)throw r.error;if(!r.data.length)break;out.push(...r.data);i+=r.data.length
  }return out
 }
@@ -122,7 +127,23 @@ async function open(g,t){
  if(view==='Juntas y spools'){id('fcBody').innerHTML='<iframe title="Juntas y spools" src="/soldadura-rio-tinto.html?panel=1"></iframe>';return}
  const seq=generation;id('fcStatus').textContent='Actualizando registros…';
  try{
- guard();let result=await readAll();if(seq===generation&&scope==='quality'&&pid==='rio-tinto-cm6003'&&!['Respaldo','Documentos','Equipos','Punch'].includes(view)){const sc=await readAll('fc_sc_tasks');for(const r of sc)r.data.Resultado=closed(r.data)?'Realizado':'Pendiente';result.push(...sc.map(x=>({...x,sc:true})));}if(seq!==generation)return;guard();rows=smartQuality()?result.filter(r=>r.kind!=='ITR'||r.sc):result;prepare();stamp=new Date().toLocaleTimeString('es-AR');
+ guard();
+ const smart=smartQuality();
+ const onlySC=smart&&['Informe ejecutivo','Avance RC','ITR'].includes(view);
+ const needSC=smart&&!['Respaldo','Documentos','Equipos','Punch'].includes(view);
+ const kind=Object.hasOwn(schemas,view)?view:null;
+ const [base,sc]=await Promise.all([
+  onlySC?[]:readAll('fc_obra',false,kind),
+  needSC?readAll('fc_sc_tasks'):[]
+ ]);
+ if(seq!==generation)return;
+ guard();
+ rows=smart?base.filter(r=>r.kind!=='ITR'):base;
+ for(const r of sc){
+  r.data.Resultado=closed(r.data)?'Realizado':'Pendiente';
+  r.sc=true;rows.push(r);
+ }
+ prepare();stamp=new Date().toLocaleTimeString('es-AR');
  id('fcStatus').textContent='Última consulta · '+stamp+(pipingError?' · '+pipingError:'');
  if(view==='Respaldo'){id('fcBody').innerHTML='<p>Seguimiento de obra del módulo activo, con versiones y fotos.</p>'+button('Descargar JSON','backup');return}
  render()
@@ -162,6 +183,7 @@ function rcView(){
  body.innerHTML='<div class="fcBar"><label>Importar avance RC <input type="file" accept=".xlsx,.xlsm"></label><button>Exportar selección</button></div><p>El corte se guarda en este navegador para tu usuario. Cada parte reemplaza el anterior. Smart se consulta al abrir la vista.</p><div id="rcInfo"></div><div class="fcBar"><input data-fc="query" placeholder="CWP, ítem, TAG o paso" type="search"><select data-fc="query"><option>Con avance</option><option>Todos los pasos</option><option>Sin avance</option><option>Falta identificar TAG</option><option>ITR abiertos del TAG</option><option>Revisar cantidades</option></select></div><div id="rcTable"></div>';
  const [file,search]=body.querySelectorAll('input'),filter=body.querySelector('select');
  const pct=x=>(100*x).toLocaleString('es-AR',{maximumFractionDigits:2})+' %';
+ const rcSearch=new WeakMap(),rcStats=new Map();
  const cols=['ID','CWP','Ítem','Descripción','Paso','Ejecutado','Total','Unidad','Físico','Aporte RC','RC ítem','Construcción','TAG individual','ITR cerrados / total del TAG','Calidad del TAG','Control'];
  function draw(){
   if(!data){id('rcInfo').textContent='Seleccioná el parte de Construcción con la hoja AVANCE RC.';return}
@@ -169,10 +191,18 @@ function rcView(){
   selection=[];
   for(const r of data.list){
    const [code,item,desc,cwp,step,name,u,n,total,credit,acc,check,tag]=r;
-   if(term&&!keyOf(r.join(' ')).includes(term))continue;
-   const tasks=tag?taskIndex.get(keyOf(tag))||[]:[],done=tasks.filter(closed).length;
+   if(term){
+    if(!rcSearch.has(r))rcSearch.set(r,keyOf(r.join(' ')));
+    if(!rcSearch.get(r).includes(term))continue;
+   }
+   const k=keyOf(tag);
+   if(!rcStats.has(k)){
+    const tasks=tag?taskIndex.get(k)||[]:[],done=tasks.filter(closed).length;
+    rcStats.set(k,{tasks,done,unknown:tasks.some(t=>!keyOf(t['Estado SC']))});
+   }
+   const {tasks,done,unknown}=rcStats.get(k);
    const invalid=total<=0||n<0||n>total+1e-8;
-   const quality=!tag?'Sin cruce':!tasks.length?'Sin ITR asociado':tasks.some(t=>!keyOf(t['Estado SC']))?'Revisar estado SC':done===tasks.length?'Finalizada':'ITR abiertos';
+   const quality=!tag?'Sin cruce':!tasks.length?'Sin ITR asociado':unknown?'Revisar estado SC':done===tasks.length?'Finalizada':'ITR abiertos';
    if(![n>0,true,n===0,!tag&&n>0,quality==='ITR abiertos'&&n>0,invalid||check][f])continue;
    selection.push([code,cwp,item,desc,step+' · '+name,n,total,u,total>0?pct(n/total):'—',pct(credit),pct(acc),invalid?'Revisar':n===0?'Pendiente':n>=total-1e-8?'Completa':'En ejecución',tag||'—',tasks.length?done+' / '+tasks.length:'—',quality,invalid?'Revisar cantidad':check||(!tag?'Falta identificar TAG':n>0&&quality==='ITR abiertos'?'Revisar ITR aplicables':'')]);
   }
@@ -293,6 +323,15 @@ function render(){
  id('fcFind').oninput=()=>{page=0;filters[pid+scope+view]=id('fcFind').value;draw()};draw()
 }
 let selection=[];
+const searchText=new WeakMap();
+function matchesRow(r,term,today){
+ let item=searchText.get(r);
+ if(!item||item.day!==today){
+  item={day:today,value:norm(Object.values(flatten(r)).join(' '))};
+  searchText.set(r,item);
+ }
+ return item.value.includes(term);
+}
 const norm=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function flatten(r){
  let d={...r.data};
@@ -301,7 +340,8 @@ function flatten(r){
 }
 function draw(print=false){
  const term=norm(id('fcFind').value.trim());
- selection=filtered.filter(r=>!term||norm(Object.values(flatten(r)).join(' ')).includes(term));
+ const today=day();
+ selection=term?filtered.filter(r=>matchesRow(r,term,today)):filtered;
  let keys=schemas[view]?Object.keys(flatten({kind:view,data:{...schemas[view],Envío:view==='Documentos'?day():undefined}})).filter(k=>k!=='Envío'||view==='Documentos'):['Registro','Referencia','Detalle','Estado','Responsable','Alerta','Actualización'];
  const start=print?0:page*60;
  if(view==='Campo'&&smartQuality())keys.splice(keys.indexOf('ITR')+1,0,'Base');
