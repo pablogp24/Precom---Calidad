@@ -6,9 +6,9 @@
    sirviendo con red primero y `cache:'no-store'`, de modo que con conexión
    nunca se entrega una versión anterior; el bump refresca de inmediato la
    copia precacheada que se usa sólo cuando no hay red. */
-const CACHE = 'flecap-matriz-unica-20261212-r10';
+const CACHE = 'flecap-matriz-unica-20261212-r11';
 const STATIC = [
-  './piping.js?v=21', './obra.js?v=21', './obra.css?v=21', './soldadura-rio-tinto.html', './rio-tinto-cm6003.html',
+  './piping.js?v=21', './obra.js?v=24', './obra.css?v=24', './soldadura-rio-tinto.html', './rio-tinto-cm6003.html',
   './manifest.webmanifest',
   './portal-nuevo.html',
   './online-config.js',
@@ -59,7 +59,8 @@ self.addEventListener('fetch', event => {
     }));
     return;
   }
-  event.respondWith(fetch(event.request).then(r=>{
+  const panelAsset=url.origin===location.origin && ['/obra.css','/obra.js'].includes(url.pathname);
+  event.respondWith(fetch(event.request,panelAsset?{cache:'no-cache'}:{}).then(r=>{
     if(r && r.ok && url.origin===location.origin){
       const copy=r.clone();
       caches.open(CACHE).then(c=>c.put(event.request,copy).then(()=>trim(c))).catch(()=>null);
