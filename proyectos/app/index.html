@@ -11489,6 +11489,7 @@ body[data-flecap-module="quality"] #flecapPipingQualityBtn{display:flex!importan
  }
 
  function save(){
+   if(pid()==='rio-tinto-cm6003'&&(!remotePipingLoaded||!canEdit()))return false;
    /* FLECAP perf: en reposo no se escribe nada. Si el contenido de Piping es
       identico al ultimo guardado se sale sin tocar timestamp, sin estado, sin
       persist(), sin cloudSaveState, sin IndexedDB y sin Supabase. */
@@ -11587,7 +11588,7 @@ body[data-flecap-module="quality"] #flecapPipingQualityBtn{display:flex!importan
    var __L=window.FLECAP_LINES?window.FLECAP_LINES():[];
    var swTotal=__W.joints,swDone=__W.soldJoints,swPct=__W.joints?Math.round(__W.soldJoints*1000/__W.joints)/10:0;
    var totalSpools=__L.reduce(function(a,x){return a+x.spools},0),completeSpools=__L.reduce(function(a,x){return a+x.complete},0),partialSpools=__L.reduce(function(a,x){return a+x.partial},0),paintedSpools=__L.reduce(function(a,x){return a+x.painted},0),sentSite=__L.reduce(function(a,x){return a+x.sent},0),withoutStartSpools=Math.max(0,totalSpools-completeSpools-partialSpools),liberatedSpools=completeSpools,pendingSite=Math.max(0,completeSpools-sentSite),prioritySite=pendingSite,dispatchPct=totalSpools?Math.round(sentSite*1000/totalSpools)/10:0;
-   var uniqueLines=__L.length,completeLines=__L.filter(function(x){return x.spools>0&&x.complete>=x.spools}).length;
+   var uniqueLines=pid()==='rio-tinto-cm6003'?new Set(rows.map(function(x){return x.line}).concat(__L.map(function(x){return x.line}).filter(Boolean))).size:__L.length,completeLines=__L.filter(function(x){return x.spools>0&&x.complete>=x.spools}).length;
    q('fpqKpis').innerHTML=
     '<div class="modern-kpi fpq-board-card accent-teal"><span>AVANCE POR PULGADAS SOLDADAS</span><b>'+(swTotal?__W.pct.toLocaleString('es-AR',{maximumFractionDigits:1})+'%':'—')+'</b><div class="fpq-mini-track"><i style="width:'+(swTotal?Math.min(100,__W.pct):0)+'%"></i></div><small>'+(swTotal?(__W.sold.toLocaleString('es-AR',{maximumFractionDigits:1})+' / '+__W.total.toLocaleString('es-AR',{maximumFractionDigits:1})+' pulgadas SW · matriz de trazabilidad'):'Abrí Seguimiento de Matriz para calcular las pulgadas')+'</small></div>'+
     '<div class="modern-kpi fpq-board-card accent-green"><span>JUNTAS SW</span><b>'+swDone+' / '+swTotal+'</b><div class="fpq-mini-track"><i style="width:'+swPct+'%"></i></div><small>'+(swTotal?swPct+'% · FW/FFW '+((window.FLECAP_FWFFW_PREF&&(window.FLECAP_FWFFW_PREF.get().fw||window.FLECAP_FWFFW_PREF.get().ffw))?'incluidas':'excluidas'):'sin matriz cargada')+'</small></div>'+
@@ -11632,7 +11633,7 @@ body[data-flecap-module="quality"] #flecapPipingQualityBtn{display:flex!importan
        '<section class=\"fpei fpq-critical\"><h3>Pendientes críticos</h3><div><b>Cuadernillo 1</b>: principal frente pendiente</div><div><b>'+withoutStartSpools+'</b> spools sin iniciar o sin SW</div><div><b>'+prioritySite+'</b> completos pendientes de despacho</div></section>';
    }
    var visibleRows=rows.filter(function(r){
-     var st=stateOf(r)[0],hay=[r.line,r.book,r.system,r.subsystem,r.phNo].join(' ').toLowerCase();
+     var st=stateOf(r)[0],hay=[r.line,r.areas,r.book,r.system,r.subsystem,r.phNo].join(' ').toLowerCase();
      if(!((!term||hay.indexOf(term)>=0)&&(!filter||filter===st)))return false;
      var values={line:r.line,system:r.system,subsystem:r.subsystem,book:r.book,sheet:r.sheet,spoolsTotal:n(r.spoolsTotal),spoolsDone:n(r.spoolsDone),isocount:fpqIsoCountForLine(r.line),phNo:r.phNo||'',ph:r.ph||'PENDIENTE',phDate:r.phDate||'',clean:r.clean||'PENDIENTE',painting:r.painting||'PENDIENTE',pdf:r.pdf||'',type:r.type||'',spoolsSent:(Array.isArray(r.spools)?r.spools.filter(function(s){return s.sentToSite}).length:0)+' / '+n(r.spoolsTotal)};
      return Object.keys(columnFilters).every(function(k){var wanted=String(columnFilters[k]||'').trim().toLowerCase();return !wanted||String(values[k]==null?'':values[k]).toLowerCase().indexOf(wanted)>=0});
@@ -11645,11 +11646,11 @@ body[data-flecap-module="quality"] #flecapPipingQualityBtn{display:flex!importan
      var sp=Array.isArray(r.spools)?r.spools:[],spTotal=n(r.spoolsTotal),spSent=sp.filter(function(s){return s.sentToSite}).length,spPainted=sp.filter(function(s){return s.painted}).length;
      var spComplete=sp.filter(function(s){return String(s.technicalStatus||'').toUpperCase()==='COMPLETO'||(!s.technicalStatus&&s.liberated)}).length,spPartial=sp.filter(function(s){return String(s.technicalStatus||'').toUpperCase()==='PARCIAL'}).length;
      var prefa=spTotal?Math.round((spComplete+spPartial*.5)*100/spTotal):0,paintPct=spTotal?Math.round(spPainted*100/spTotal):0,sendPct=spTotal?Math.round(spSent*100/spTotal):0;
-     var visualState=spTotal&&spSent>=spTotal?'EN OBRA':spTotal&&spComplete>=spTotal?'COMPLETO':(spComplete||spPartial||spPainted||spSent)?'PARCIAL':'SIN INICIAR';
+     var visualState=!spTotal&&r.source==='CM6003_EST'?'SIN SPOOLS':spTotal&&spSent>=spTotal?'EN OBRA':spTotal&&spComplete>=spTotal?'COMPLETO':(spComplete||spPartial||spPainted||spSent)?'PARCIAL':'SIN INICIAR';
      var stateClass=visualState==='EN OBRA'?'site':visualState==='COMPLETO'?'ok':visualState==='PARCIAL'?'partial':'idle';
-     function stageBar(value,kind){return '<div class="fpq-stage"><b>'+value+'%</b><span><i class="'+kind+'" style="width:'+value+'%"></i></span></div>'}
+     function stageBar(value,kind){if(!spTotal&&r.source==='CM6003_EST')return '—';return '<div class="fpq-stage"><b>'+value+'%</b><span><i class="'+kind+'" style="width:'+value+'%"></i></span></div>'}
      return '<tr>'+
-      '<td><b class="fpq-line-id">'+esc(r.line)+'</b></td>'+
+      '<td><b class="fpq-line-id">'+esc(r.line)+'</b>'+(r.areas?'<br><small>'+esc(r.areas)+'</small>':'')+'</td>'+
       '<td><div class="fpq-dispatch-cell"><div><b>'+spSent+' / '+spTotal+' enviados</b><span><i style="width:'+sendPct+'%"></i></span></div><button class="btn fpqSpools" data-id="'+esc(r.id)+'">Ver spools</button></div></td>'+
       '<td>'+esc(r.system||'-')+'</td><td>'+esc(r.subsystem||'-')+'</td>'+
       '<td><b>'+esc(r.book||'-')+'</b></td><td>'+esc(r.sheet||'-')+'</td>'+
@@ -11731,7 +11732,22 @@ body[data-flecap-module="quality"] #flecapPipingQualityBtn{display:flex!importan
   var remoteLoaded=await sharedPipingLoad();
   if(!remoteLoaded){
    var latest=cloudRows();
-   if(Array.isArray(latest)&&latest.length&&JSON.stringify(latest)!==JSON.stringify(rows)){rows=JSON.parse(JSON.stringify(latest));hydrateDispatch(rows);try{localStorage.setItem(key(),JSON.stringify(rows))}catch(e){}}
+   if(Array.isArray(latest)&&latest.length&&JSON.stringify(latest)!==JSON.stringify(rows)){rows=JSON.parse(JSON.stringify(latest));hydrateDispatch(rows);try{localStorage.setItem(key(),JSON.stringify(rows))}catch(e){}} 
+  if(pid()==='rio-tinto-cm6003'&&window.PECOM_SUPABASE){
+   try{
+    var catalog=await window.PECOM_SUPABASE.from('fc_piping_estimates').select('area,line_detail').eq('project_id',pid());
+    if(!catalog.error&&catalog.data){
+     var known=new Map(rows.map(function(x){return [String(x.line).trim().toUpperCase(),x]}));
+     catalog.data.forEach(function(area){(area.line_detail||[]).forEach(function(entry){
+      String(entry[0]||'').split('/').forEach(function(v){
+       var code=v.trim().toUpperCase();if(!/^\d{4}-/.test(code)||known.has(code))return;
+       var item={id:'CM_'+code,line:code,source:'CM6003_EST',spools:[],spoolsTotal:0,spoolsDone:0};
+       rows.push(item);known.set(code,item)
+      })
+     })});
+    }
+   }catch(_){console.warn('Cómputo no disponible. Se usa el seguimiento guardado.')}
+  }
   }
   hydrateDispatch(rows);
    syncPipingFromProjectTrace();
@@ -12020,7 +12036,11 @@ body[data-flecap-module="quality"] #flecapPipingQualityBtn{display:flex!importan
    var tr=window.__FLECAP_TRACE_ROWS__;if(!Array.isArray(tr)||!tr.length)return false;
    var oldByLine={};(Array.isArray(rows)?rows:[]).forEach(function(r){oldByLine[fpqNormalizeLine(r.line)]=r});var groups={};
    tr.forEach(function(t){var line=String(t.__line||'').trim();if(!line)return;var k=fpqNormalizeLine(line);if(!groups[k])groups[k]={line:line,system:String(t.__system||''),subsystem:String(t.__subsystem||''),book:String(t.__book||t.__iso||''),sheet:String(t.__drawingSheet||''),spools:{},welds:0,weldsDone:0};var g=groups[k],sp=String(t.__spool||'').trim(),jn=String(t.__joint||'').trim(),dt=String(t.__date||'').trim();if(sp&&sp!=='-'&&!g.spools[sp])g.spools[sp]={id:sp,liberated:false,technicalStatus:'SIN INICIAR',swTotal:0,swDone:0,painted:false,sentToSite:false};if(jn){g.welds++;if(dt)g.weldsDone++}});
-   var next=Object.keys(groups).map(function(k,idx){var g=groups[k],o=oldByLine[k]||{},spools=Object.keys(g.spools).map(function(sid){var prev=(Array.isArray(o.spools)?o.spools:[]).find(function(s){return String(s.id)===String(sid)})||{};return Object.assign({},g.spools[sid],{liberated:!!prev.liberated,technicalStatus:String(prev.technicalStatus||g.spools[sid].technicalStatus),swTotal:n(prev.swTotal),swDone:n(prev.swDone),painted:!!prev.painted,sentToSite:!!prev.sentToSite})});return Object.assign({},o,{id:o.id||('TRACE_'+String(idx+1).padStart(4,'0')),line:g.line,system:g.system||o.system||'',subsystem:g.subsystem||o.subsystem||'',book:g.book||o.book||'',sheet:g.sheet||o.sheet||'',spools:spools,spoolsTotal:spools.length,spoolsDone:spools.filter(function(s){return s.liberated}).length,weldsTotal:g.welds,weldsDone:g.weldsDone,endTotal:n(o.endTotal),endDone:n(o.endDone),supports:o.supports||'PENDIENTE',torque:o.torque||'PENDIENTE',phNo:o.phNo||'',ph:o.ph||'PENDIENTE',phDate:o.phDate||'',clean:o.clean||'PENDIENTE',dry:o.dry||'PENDIENTE',dryDate:o.dryDate||'',painting:o.painting||'PENDIENTE',punchA:n(o.punchA),punchB:n(o.punchB),punchC:n(o.punchC),notes:o.notes||''})});
+   var next=Object.keys(groups).map(function(k,idx){var g=groups[k],o=oldByLine[k]||{},spools=Object.keys(g.spools).map(function(sid){var prev=(Array.isArray(o.spools)?o.spools:[]).find(function(s){return String(s.id)===String(sid)})||{};return Object.assign({},g.spools[sid],{liberated:!!prev.liberated,technicalStatus:String(prev.technicalStatus||g.spools[sid].technicalStatus),swTotal:n(prev.swTotal),swDone:n(prev.swDone),painted:!!prev.painted,sentToSite:!!prev.sentToSite})});return Object.assign({},o,{id:o.id||(pid()==='rio-tinto-cm6003'?'CM_TRACE_'+k:'TRACE_'+String(idx+1).padStart(4,'0')),line:g.line,system:g.system||o.system||'',subsystem:g.subsystem||o.subsystem||'',book:g.book||o.book||'',sheet:g.sheet||o.sheet||'',spools:spools,spoolsTotal:spools.length,spoolsDone:spools.filter(function(s){return s.liberated}).length,weldsTotal:g.welds,weldsDone:g.weldsDone,endTotal:n(o.endTotal),endDone:n(o.endDone),supports:o.supports||'PENDIENTE',torque:o.torque||'PENDIENTE',phNo:o.phNo||'',ph:o.ph||'PENDIENTE',phDate:o.phDate||'',clean:o.clean||'PENDIENTE',dry:o.dry||'PENDIENTE',dryDate:o.dryDate||'',painting:o.painting||'PENDIENTE',punchA:n(o.punchA),punchB:n(o.punchB),punchC:n(o.punchC),notes:o.notes||''})});
+   if(pid()==='rio-tinto-cm6003'){
+    var seenIds=new Set(next.map(function(x){return x.id}));
+    rows.forEach(function(r){if(!seenIds.has(r.id))next.push(r)});
+   }
    var before='',after='';try{before=JSON.stringify(rows||[]);after=JSON.stringify(next)}catch(e){}if(before===after)return false;rows=next;hydrateDispatch(rows);save();render();return true;
  }
  function syncVisibility(){
