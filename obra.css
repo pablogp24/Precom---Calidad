@@ -37,3 +37,10 @@
 #fcMenu button{color:#d8ebfd}
 html.pecom-light #fcMenu button{color:#15415c}
 html.pecom-light #fcMenu button:hover{color:white}
+
+@media screen {
+ html:has(#fcPanel[open]),body:has(#fcPanel[open]){overflow:hidden!important}
+ dialog#fcPanel[open]{position:fixed;inset:0;margin:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;border-radius:0;overflow:auto;overscroll-behavior:contain}
+ #fcPanel .fcHead{position:sticky;top:0;z-index:5;gap:8px}
+ #fcPanel .fcScroll{max-height:calc(100vh - 315px);max-height:max(45dvh,100dvh - 315px)}
+}
