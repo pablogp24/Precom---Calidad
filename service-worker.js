@@ -6,9 +6,9 @@
    sirviendo con red primero y `cache:'no-store'`, de modo que con conexión
    nunca se entrega una versión anterior; el bump refresca de inmediato la
    copia precacheada que se usa sólo cuando no hay red. */
-const CACHE = 'flecap-matriz-unica-20261212-r11';
+const CACHE = 'flecap-matriz-unica-20261212-r12';
 const STATIC = [
-  './piping.js?v=21', './obra.js?v=24', './obra.css?v=24', './soldadura-rio-tinto.html', './rio-tinto-cm6003.html',
+  './piping.js?v=21', './obra.js?v=25', './obra.css?v=24', './soldadura-rio-tinto.html', './rio-tinto-cm6003.html',
   './manifest.webmanifest',
   './portal-nuevo.html',
   './online-config.js',
@@ -19,7 +19,7 @@ const APP_DOC = './proyectos/app/index.html';
 const MAX_RUNTIME = 60;
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(c => Promise.all(STATIC.map(u => c.add(u).catch(()=>null)))).then(()=>self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then(c => Promise.all(STATIC.map(u => c.add(new Request(new URL(u,self.location.href),{cache:'reload'})).catch(()=>null)))).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k=>k.startsWith('flecap-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
@@ -57,6 +57,15 @@ self.addEventListener('fetch', event => {
         status: 503, headers: {'Content-Type':'text/plain; charset=utf-8'}
       });
     }));
+    return;
+  }
+  // Compatibilidad con el HTML que todavía solicita el panel anterior.
+  if(url.origin===location.origin && url.pathname==='/obra.js' && url.searchParams.get('v')==='24'){
+    const current=new URL('/obra.js?v=25',location.origin).href;
+    event.respondWith(fetch(current,{cache:'no-store'}).then(r=>{
+      if(!r.ok)throw Error('Panel no disponible');
+      return r;
+    }).catch(async()=> (await caches.match(current))||new Response('',{status:504})));
     return;
   }
   const panelAsset=url.origin===location.origin && ['/obra.css','/obra.js'].includes(url.pathname);
