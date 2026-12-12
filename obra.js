@@ -15,7 +15,7 @@ const schemas={
 for(const [k,s] of Object.entries(schemas))Object.assign(s,{Responsable:0,[k==='Equipos'?'Próximo control':'Vencimiento']:'date',Observaciones:0});
 const groups={
  Inicio:['Resumen','Ficha TAG','Buscar','Indicadores'],
- Calidad:['Matriz','Campo','ITR','Documentos','Equipos','Nuevo registro','Excel'],
+ Calidad:['Matriz',...(pid==='rio-tinto-cm6003'?['Avance RC']:[]),'Campo','ITR','Documentos','Equipos','Nuevo registro','Excel'],
  Piping:['Seguimiento','Trazabilidad'],
  Precomisionado:['Matriz','ITR','Nuevo registro','Excel'],
  'Punch List':['Pendientes','Punch'],
@@ -108,7 +108,77 @@ function alertOf(d){
  if(due(d)&&due(d)<day()&&!['Cerrado','Firmado','Aprobado','Respondido','Entregado'].includes(d.Estado)&&!(d.Calidad==='Finalizada'&&d.Smart==='Firmado'))return 'Vencido';
  return ''
 }
+function parseRC(a){
+ const h=a[4]||[],days=[];
+ if(h[0]!=='ID'||h[11]!=='Tipo'||!String(h[18]).includes('CWP'))throw Error('Revisá los encabezados de AVANCE RC en la fila 5.');
+ h.forEach((v,j)=>{if(j>=19&&v==='Cant.'&&Number.isFinite(a[2][j]))days.push(j)});
+ const ids=new Set(),list=[];let last=0,item;
+ for(const r of a.slice(5)){
+  if(!r[0]&&!r[11])continue;
+  const [id,, ,code,desc,u,,,step,name,,type,total,n,credit,check,,,cwp]=r;
+  if(!id||ids.has(id)||!['ITEM','PASO'].includes(type)||!Number.isFinite(credit))throw Error('ID repetido, tipo inválido o fórmula sin calcular en '+id+'. Recalculá y guardá el Excel.');
+  ids.add(id);
+  if(type==='ITEM'){item=r;continue}
+  if(!item||item[3]!==code||![total,n].every(Number.isFinite))throw Error('Revisá cantidades y agrupación de '+id);
+  for(const j of days)if(Number.isFinite(r[j])&&r[j]!==0)last=Math.max(last,a[2][j]);
+  const tag=String(desc).split('|')[0].trim();
+  list.push([id,code,desc,cwp,step,name,u,n,total,credit,item[14],check,total===1&&/^\d{4}-[A-Z]+-\d+[A-Z]?$/i.test(tag)?tag:'']);
+ }
+ if(!list.length)throw Error('Sin pasos de construcción.');
+ return {list,date:last?new Date((last-25569)*86400000).toISOString().slice(0,10):'Sin fecha diaria',items:ids.size-list.length}
+}
+function rcView(){
+ const key='fc.rc.1.'+pid+'.'+user,body=id('fcBody'),seq=generation;
+ let data=JSON.parse(localStorage.getItem(key)||'null'),offset=0,selection=[];
+ body.innerHTML='<div class="fcBar"><label>Importar avance RC <input type="file" accept=".xlsx,.xlsm"></label><button>Exportar selección</button></div><p>El corte se guarda en este navegador para tu usuario. Cada parte reemplaza el anterior. Smart se consulta al abrir la vista.</p><div id="rcInfo"></div><div class="fcBar"><input placeholder="CWP, ítem, TAG o paso" type="search"><select><option>Con avance</option><option>Todos los pasos</option><option>Sin avance</option><option>Falta identificar TAG</option><option>ITR abiertos del TAG</option><option>Revisar cantidades</option></select></div><div id="rcTable"></div>';
+ const [file,search]=body.querySelectorAll('input'),filter=body.querySelector('select');
+ const pct=x=>(100*x).toLocaleString('es-AR',{maximumFractionDigits:2})+' %';
+ const cols=['ID','CWP','Ítem','Descripción','Paso','Ejecutado','Total','Unidad','Físico','Aporte RC','RC ítem','Construcción','TAG individual','ITR cerrados / total del TAG','Calidad del TAG','Control'];
+ function draw(){
+  if(!data){id('rcInfo').textContent='Seleccioná el parte de Construcción con la hoja AVANCE RC.';return}
+  const term=keyOf(search.value),f=filter.selectedIndex;
+  selection=[];
+  for(const r of data.list){
+   const [code,item,desc,cwp,step,name,u,n,total,credit,acc,check,tag]=r;
+   if(term&&!keyOf(r.join(' ')).includes(term))continue;
+   const tasks=tag?taskIndex.get(keyOf(tag))||[]:[],done=tasks.filter(closed).length;
+   const invalid=total<=0||n<0||n>total+1e-8;
+   const quality=!tag?'Sin cruce':!tasks.length?'Sin ITR asociado':tasks.some(t=>!keyOf(t['Estado SC']))?'Revisar estado SC':done===tasks.length?'Finalizada':'ITR abiertos';
+   if(![n>0,true,n===0,!tag&&n>0,quality==='ITR abiertos'&&n>0,invalid||check][f])continue;
+   selection.push([code,cwp,item,desc,step+' · '+name,n,total,u,total>0?pct(n/total):'—',pct(credit),pct(acc),invalid?'Revisar':n===0?'Pendiente':n>=total-1e-8?'Completa':'En ejecución',tag||'—',tasks.length?done+' / '+tasks.length:'—',quality,invalid?'Revisar cantidad':check||(!tag?'Falta identificar TAG':n>0&&quality==='ITR abiertos'?'Revisar ITR aplicables':'')]);
+  }
+  id('rcInfo').innerHTML='<strong>'+esc(data.name)+' · Última carga diaria '+esc(data.date)+'</strong><p>'+data.items+' ítems · '+data.list.length+' pasos · '+data.list.filter(r=>r[7]>0).length+' con avance. El físico corresponde a cada paso. El RC del ítem se repite y no se suma. Los ITR corresponden al TAG completo, sin asignación automática al paso. Las fechas históricas pueden ser provisorias.</p>';
+  const out=id('rcTable');
+  out.innerHTML='<p>'+selection.length+' pasos · Página '+(offset/50+1)+' <button '+(!offset?'disabled':'')+'>Anterior</button> <button '+(offset+50>=selection.length?'disabled':'')+'>Siguiente</button></p><div class="fcScroll" style="overflow:auto;max-height:50vh"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+selection.slice(offset,offset+50).map(r=>'<tr>'+r.map((v,i)=>'<td style="'+([3,4].includes(i)?'white-space:normal;min-width:200px;':'')+(i===15&&v?'color:#a74a10;font-weight:600':'')+'">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  out.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{offset+=i?50:-50;draw()})
+ }
+ search.oninput=filter.onchange=()=>{offset=0;draw()};
+ file.onchange=async()=>{
+  const source=file.files[0];if(!source)return;
+  file.disabled=true;
+  try{
+   if(!window.XLSX)throw Error('No se cargó el lector Excel. Recargá con conexión.');
+   const bytes=await source.arrayBuffer();if(seq!==generation)return;guard();
+   const sheet=XLSX.read(bytes,{type:'array',sheets:['AVANCE RC'],dense:true,cellText:false}).Sheets['AVANCE RC'];
+   if(!sheet)throw Error('Falta la hoja AVANCE RC.');
+   const next=parseRC(XLSX.utils.sheet_to_json(sheet,{header:1,blankrows:true,defval:null}));
+   next.name=source.name;
+   if(data&&!confirm('¿Reemplazar el corte local por '+next.name+' con última carga '+next.date+'?'))return;
+   localStorage.setItem(key,JSON.stringify(next));data=next;search.value='';filter.selectedIndex=offset=0;draw()
+  }catch(e){alert(e.name==='QuotaExceededError'?'Espacio local insuficiente. Se conservó el corte anterior.':e.message)}
+  finally{file.value='';file.disabled=false}
+ };
+ body.querySelector('button').onclick=()=>{
+  if(!selection.length||!window.XLSX)return;
+  const book=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([cols,...selection]),'Construcción y Calidad');
+  XLSX.writeFile(book,'CM6003_RC_'+data.date+'.xlsx')
+ };
+ draw()
+}
+
 function render(){
+ if(view==='Avance RC'&&smartQuality())return rcView();
  let html='',list=rows;
  const punch=(state.punches||[]).map(p=>({kind:'Pendiente',data:{TAG:p.tag,Punch:p.id,Clase:p.categoria,Descripción:p.descripcion,Estado:p.estado==='CERRADO'?'Cerrado':'Abierto',Responsable:p.responsable,Vencimiento:p.fecha_objetivo}}));
  if(view==='Ficha TAG')return ficha(punch);
