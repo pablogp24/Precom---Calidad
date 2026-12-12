@@ -64,7 +64,7 @@ function shortcuts(g,items){
  return items.filter(t=>t!==view||!dlg.open).filter(t=>t!=='Nuevo registro'||access[mod()]==='edit').map(t=>button(({Campo:'Actividades por TAG',ITR:'ITR',Equipos:'Equipos',Punch:'Evidencias',Buscar:'Buscar',Resumen:'Inicio','Juntas y spools':'Juntas y spools','Parte diario':'Por fecha'})[t]||titles[t]||t,'tab'+t)).join('')
 }
 function compactHeader(){
- const sets={Inicio:['Resumen','Buscar','Indicadores'],Calidad:['Matriz','Avance RC','ITR','Campo'],Precomisionado:['Matriz','ITR'],Informes:['Parte diario','Informe de avance','Dossier']};
+ const sets={Inicio:['Resumen','Buscar','Indicadores'],Calidad:['Matriz','Avance RC','ITR','Campo'],Precomisionado:['Matriz','ITR'],Informes:['Parte diario',smartQuality()?'Informe ejecutivo':'Informe de avance','Dossier']};
  const tabs=sets[group]||groups[group];
  const label=({'Parte diario':'Informes por fecha',Resumen:'Inicio',Campo:'Actividades por TAG'})[view]||titles[view]||view;
  dlg.innerHTML='<div class="fcHead"><div><small>CM6003 · '+matrixGroup()+'</small><h2>'+esc(label)+'</h2></div>'+button('Cerrar','close')+'</div><div class="fcBar">'+shortcuts(group,tabs.filter(t=>t!==view))+'</div><div role="status" id="fcStatus"></div><div id="fcBody"></div>';
@@ -90,6 +90,7 @@ async function open(g,t){
  if(mod()!==m){await window.fcSelectModule(m);if(mod()!==m)return}
  }
  group=g;view=t||groups[g][0];scope=mod();page=0;
+ if(smartQuality()&&view==='Informe de avance')view='Informe ejecutivo';
  if(native[view]&&t){
  if(view==='Indicadores'&&scope==='precom'&&window.FLECAP_OPEN_PRECOM_HOME){window.FLECAP_OPEN_PRECOM_HOME();return}
  if(view==='Usuarios'){id('configBtn')?.click();setTimeout(()=>id('configUsersPermissionsBtn')?.click(),180);return}
@@ -205,10 +206,54 @@ function rcView(){
  draw()
 }
 
+function executiveRC(punch){
+ let rc;
+ try{rc=JSON.parse(localStorage.getItem('fc.rc.1.'+pid+'.'+user))}catch{}
+ const steps=Array.isArray(rc?.list)?rc.list:null;
+ const valid=(steps||[]).filter(r=>r[8]>0&&r[7]>=0&&r[7]<=r[8]+1e-8);
+ const complete=valid.filter(r=>r[7]>0&&r[7]>=r[8]-1e-8);
+ const tasks=rows.filter(r=>r.sc).map(r=>r.data),done=tasks.filter(closed).length;
+ const missing=tasks.filter(d=>!keyOf(d['Estado SC'])).length;
+ const open=punch.filter(p=>p.data.Estado==='Abierto');
+ const tags=new Map(),priority=[];
+ let unidentified=0,unlinked=0;
+ for(const r of complete){
+  const k=keyOf(r[12]);
+  if(!k){unidentified++;continue}
+  if(!tags.has(k))tags.set(k,{tag:r[12],count:0});
+  tags.get(k).count++;
+ }
+ for(const [k,x] of tags){
+  const all=taskIndex.get(k)||[];
+  if(!all.length){unlinked++;continue}
+  const pending=all.filter(d=>!closed(d));
+  if(pending.length)priority.push({...x,n:pending.length,disc:[...new Set(pending.map(d=>d.Disciplina||'Sin disciplina'))].join(', ')})
+ }
+ priority.sort((a,b)=>b.n-a.n||String(a.tag).localeCompare(String(b.tag)));
+ const card=(label,value)=>'<div><strong>'+esc(value)+'</strong>'+label+'</div>';
+ const pct=(n,t)=>t?(100*n/t).toLocaleString('es-AR',{maximumFractionDigits:1})+' %':'Sin datos';
+ const classes=['A','B','C'].map(c=>c+' '+open.filter(p=>keyOf(p.data.Clase)===c.toLowerCase()).length);
+ const other=open.filter(p=>!['a','b','c'].includes(keyOf(p.data.Clase))).length;
+ id('fcBody').innerHTML=`<style>
+ #fcExecutive{max-width:1120px;margin:auto;line-height:1.45}
+ @media screen{#fcPanel #fcExecutive{color:#e3eff9;background:#081e30}#fcPanel #fcExecutive .fcGrid>div{background:#10344b!important;color:#dceef9!important;border:1px solid #28536a}#fcPanel #fcExecutive strong{color:#62dfcd!important}}
+ @media print{#fcPanel:has(#fcExecutive),#fcPanel #fcExecutive *{color:black!important;background:white!important;box-shadow:none!important}#fcExecutive .fcGrid{display:grid;grid-template-columns:repeat(2,1fr)}#fcExecutive tr{break-inside:avoid}#fcExecutive{font-size:10pt}}
+ </style><section id="fcExecutive"><div class="fcBar">${button('Actualizar','reload')+button('Imprimir / PDF','execPDF')+button('Informe detallado','execDetail')}</div>
+ <p>Consulta del ${new Date().toLocaleDateString('es-AR')} · ${steps?'Parte local '+esc(rc.name)+' · Última carga diaria '+esc(rc.date):'Sin parte RC en este navegador'}</p>
+ <div class="fcGrid">${card('ITR cerrados en Smart',pct(done,tasks.length))+card('Cerrados / total de ITR',tasks.length?done+' / '+tasks.length:'Sin datos')+card('Pasos RC completos / válidos',steps?complete.length+' / '+valid.length:'—')+card('Punch abiertos',open.length)}</div>
+ <p>Punch abiertos por categoría · ${classes.join(' · ')}${other?' · Otros '+other:''}</p>
+ <h3>Construcción y Calidad</h3>
+ ${!steps?'Importá el parte para cruzar los pasos con Smart Completions.':`<p>${priority.length} TAG con al menos un paso completo e ITR sin cierre. Se consideran todos los ITR del TAG. Verificá cuáles corresponden al paso ejecutado.</p>
+ ${priority.length?'<div class="fcScroll"><table><thead><tr><th>TAG</th><th>Pasos completos</th><th>ITR sin cierre</th><th>Disciplina</th></tr></thead><tbody>'+priority.slice(0,5).map(x=>'<tr><td>'+esc(x.tag)+'</td><td>'+x.count+'</td><td>'+x.n+'</td><td>'+esc(x.disc)+'</td></tr>').join('')+'</tbody></table></div>':''}
+ <p>${priority.length>5?'Se muestran los 5 TAG con más ITR sin cierre. ':''}Pasos completos sin TAG individual · ${unidentified} &nbsp; TAG con pasos completos sin ITR asociado · ${unlinked} &nbsp; Pasos excluidos por cantidades inválidas · ${steps.length-valid.length}</p>`}
+ <p>${tasks.length?'ITR sin cierre · '+(tasks.length-done)+' (incluye '+missing+' sin estado).':'Sin ITR de Smart para evaluar el cierre.'} El conteo de pasos no representa avance físico ponderado.</p>
+ <div class="fcBar">${button('Avance RC','rcDirect')+button('Ver ITR','execITR')}</div></section>`;
+}
 function render(){
  if(view==='Avance RC'&&smartQuality())return rcView();
  let html='',list=rows;
  const punch=(state.punches||[]).map(p=>({kind:'Pendiente',data:{TAG:p.tag,Punch:p.id,Clase:p.categoria,Descripción:p.descripcion,Estado:p.estado==='CERRADO'?'Cerrado':'Abierto',Responsable:p.responsable,Vencimiento:p.fecha_objetivo}}));
+ if(view==='Informe ejecutivo'&&smartQuality())return executiveRC(punch);
  if(view==='Ficha TAG')return ficha(punch);
  if(view==='Preparación de entrega'){list=readiness(punch);html='<p>Control previo del módulo activo. Se detallan registros pendientes, punch abiertos y documentos sin firma. La autorización de entrega corresponde al responsable del proyecto.</p>'}else  if(view==='Resumen'){
  let f=rows.filter(r=>r.kind==='Campo'),c=f.filter(r=>r.data.Construcción==='Completa').length,l=f.filter(r=>r.data.Calidad==='Finalizada').length;
@@ -315,6 +360,9 @@ dlg.onclick=async e=>{
  const a=e.target.dataset.fc;if(!a||busy)return;
  try{
  if(a==='tabITR'&&compact)filters[pid+scope+'ITR']='';
+ if(a==='execPDF')return window.print();
+ if(a==='execITR'){filters[pid+scope+'ITR']='';return await open('Calidad','ITR')}
+ if(a==='execDetail'){const b=q('#nav [data-page="reportes"]');if(!b||b.disabled)throw Error('Informe detallado no disponible');if(close())b.click();return}
  if(a==='rcDirect'&&smartQuality())return await open('Calidad','Avance RC');
  if(a==='qr')return await scan();
  if(a.startsWith('tag')){focusTag=selection[Number(a.slice(3))].data.TAG;return await open('Inicio','Ficha TAG')}
