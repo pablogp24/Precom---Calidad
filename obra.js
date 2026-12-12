@@ -44,6 +44,31 @@ function show(){
 }
 function button(t,a='tab'){return '<button type="button" data-fc="'+esc(a)+'">'+esc(t)+'</button>'}
 const compact=pid==='rio-tinto-cm6003';
+if(compact){
+ const style=document.createElement('style');
+ style.textContent=`@media screen{
+ #fcPanel summary,#fcMenu summary{cursor:pointer;min-height:44px;line-height:1.4;padding:13px 4px;box-sizing:border-box;font-weight:600}
+ #fcPanel #fcField{max-width:820px;margin:12px auto;padding:0 4px}
+ #fcPanel #fcField .fieldSearch,#fcPanel #fcField .fieldLinks{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}
+ #fcPanel #fcField .fieldSearch input{flex:1;width:100%;min-width:150px;font-size:17px;border-radius:10px;padding:14px}
+ #fcPanel #fcField .fieldLinks button{flex:1 1 135px;text-align:center;min-height:52px}
+ #fcPanel #fcField #fcChoices{display:grid;grid-template-columns:minmax(0,1fr)}
+ #fcPanel #fcField details{border-top:1px solid #345770}
+ #fcPanel #fcField .fcItem>div{flex:1 1 180px}
+ #fcPanel #fcField small{font-size:14px}
+ #fcPanel #fcField button[data-fc=activity],#fcMenu nav button:first-child{background:#086b78!important;color:white!important}
+ #fcPanel #fcForm label[hidden]{display:none!important}
+ #fcPanel #fcForm :is(input,select,textarea){font-size:16px;min-height:44px;max-width:100%;box-sizing:border-box}
+ #fcPanel .fcOther{margin:0 0 6px}
+ #fcPanel #fcBody:has(>iframe){flex-direction:column}
+ body:has(#fcMenu) #fxAppTopbar :is(.fx-topnav,.fx-live,.fx-brand small),body:has(#fcMenu) main .fx-screen-head :is(.fx-crumb,.fx-screen-meta,p){display:none!important}
+ body:has(#fcMenu) #fxAppTopbar .fx-toptools{margin-left:auto}
+ body:has(#fcMenu) #control:not(.fcExpanded) :is(#fixedGeneralSummary,.advance-togglebar,#advancePanels,.notice,.fx-stat-strip),body:has(#fcMenu) #punch:not(.fcExpanded) :is(#punchKpis,#punchBreakdown,#exportPunchPecom,#importPunchPecomBtn,.fx-stat-strip){display:none!important}
+ #fcPanel #fcStatus{font-size:13px}
+ @media(max-width:640px){#fcPanel #fcForm fieldset{grid-template-columns:minmax(0,1fr)!important}#fcPanel .fcHead h2{font-size:19px}}
+ }`;
+ document.head.append(style)
+}
 let selectedPunch=null;
 function punchLinks(){
  const host=id('punchTable');if(!host||host.fcWatch)return;
@@ -64,9 +89,9 @@ function shortcuts(g,items){
 }
 function compactHeader(){
  const sets={Inicio:['Resumen','Buscar','Indicadores'],Calidad:['Matriz','Avance RC','ITR','Campo'],Precomisionado:['Matriz','ITR'],Informes:['Parte diario',smartQuality()?'Informe ejecutivo':'Informe de avance','Dossier']};
- const tabs=sets[group]||groups[group];
- const label=({'Parte diario':'Informes por fecha',Resumen:'Inicio',Campo:'Actividades por TAG'})[view]||titles[view]||view;
- dlg.innerHTML='<div class="fcHead"><div><small>CM6003 · '+matrixGroup()+'</small><h2>'+esc(label)+'</h2></div>'+button('Cerrar','close')+'</div><div class="fcBar">'+shortcuts(group,tabs.filter(t=>t!==view))+'</div><div role="status" id="fcStatus"></div><div id="fcBody"></div>';
+ const tabs=view==='Ficha TAG'?[]:sets[group]||groups[group];
+ const label=({'Ficha TAG':'Inspección en campo','Parte diario':'Informes por fecha',Resumen:'Inicio',Campo:'Actividades por TAG'})[view]||titles[view]||view;
+ dlg.innerHTML='<div class="fcHead"><div><small>CM6003 · '+matrixGroup()+'</small><h2>'+esc(label)+'</h2></div>'+button('Cerrar','close')+'</div>'+(tabs.length?'<details class="fcOther"><summary>Más opciones</summary><div class="fcBar">'+shortcuts(group,tabs.filter(t=>t!==view))+'</div></details>':'')+'<div role="status" id="fcStatus"></div><div id="fcBody"></div>';
  show()
 }
 function header(){
@@ -90,6 +115,7 @@ async function readAll(table='fc_obra',photos=false,kind=null){
 }
 async function open(g,t){
  if(!close())return;
+ if(compact&&g==='Inicio'&&t==='Ficha TAG'&&view!=='Ficha TAG')selectedPunch=null;
  if(['Calidad','Precomisionado','Piping'].includes(g)){
  const m=g==='Precomisionado'?'precom':'quality';
  if(mod()!==m){await window.fcSelectModule(m);if(mod()!==m)return}
@@ -124,7 +150,7 @@ async function open(g,t){
  }catch{body.textContent='No se pudo consultar el cómputo de pulgadas.'}
  return
  }
- if(view==='Juntas y spools'){id('fcBody').innerHTML='<iframe title="Juntas y spools" src="/soldadura-rio-tinto.html?panel=1"></iframe>';if(compact){o3Panel(id("fcBody"),"pipe",o3Local());linePanel(id("fcBody"))}return}
+ if(view==='Juntas y spools'){id('fcBody').innerHTML='<iframe title="Juntas y spools" src="/soldadura-rio-tinto.html?panel=1"></iframe>';if(compact){const more=dlg.querySelector('.fcOther');o3Panel(more,'pipe',o3Local());linePanel(more)}return}
  const seq=generation;id('fcStatus').textContent='Actualizando registros…';
  try{
  guard();
@@ -432,20 +458,23 @@ function render(){
  }
  if(compact&&view==='Punch'&&selectedPunch){
   list=list.filter(r=>String(r.data.Punch)===String(selectedPunch.id));
-  html='<p>'+esc(selectedPunch.tag)+' · '+esc(selectedPunch.descripcion)+' '+button('Todas las evidencias','allProof')+'</p>'
+  html=button('Volver al TAG','fieldBack')+'<p>'+esc(selectedPunch.tag)+' · '+esc(selectedPunch.descripcion)+' '+button('Todas las evidencias','allProof')+'</p>'
  }
  if(compact&&view==='Parte diario'){
   html='<div class="fcBar"><label>Desde <input type="date" data-fc="date" id="rcFrom" value="'+dateFrom+'"></label><label>Hasta <input type="date" data-fc="date" id="rcTo" value="'+dateTo+'"></label>'+button('Hoy','todayRC')+button('7 días','weekRC')+'</div><small>Por última modificación del registro</small>';
   list=rows.filter(r=>{const d=new Date(r.updated_at);if(!Number.isFinite(+d))return false;const key=new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);return (!dateFrom||key>=dateFrom)&&(!dateTo||key<=dateTo)})
  }
  filtered=list;
- id('fcBody').innerHTML=html+'<div class="fcBar"><input type="search" id="fcFind" placeholder="TAG, línea, documento, responsable…" aria-label="Buscar" value="'+esc(filters[pid+scope+view])+'">'+(schemas[view]&&!(smartQuality()&&view==='ITR')&&access[scope]==='edit'?button('Nuevo','new'):'')+button('Actualizar','reload')+button('Excel','xls')+button('Imprimir / PDF','print')+'</div><div id="fcResults"></div>';
+ id('fcBody').innerHTML=html+'<div class="fcBar"><input type="search" id="fcFind" placeholder="TAG, línea, documento, responsable…" aria-label="Buscar" value="'+esc(filters[pid+scope+view])+'">'+(schemas[view]&&!(smartQuality()&&view==='ITR')&&access[scope]==='edit'?button(compact&&view==='Punch'?'Agregar evidencia':'Nuevo','new'):'')+button('Actualizar','reload')+(compact?'<details><summary>Exportar</summary>'+button('Excel','xls')+button('Imprimir / PDF','print')+'</details>':button('Excel','xls')+button('Imprimir / PDF','print'))+'</div><div id="fcResults"></div>';
  if(compact&&view==='Parte diario'){
   const update=()=>{dateFrom=id('rcFrom').value;dateTo=id('rcTo').value;page=0;render()};
   id('rcFrom').onchange=id('rcTo').onchange=update
  }
  if(compact&&view==='Buscar')id('fcFind').before(Object.assign(document.createElement('button'),{textContent:'Ver ficha TAG / QR',type:'button',onclick:()=>open('Inicio','Ficha TAG')}));
- if(smartQuality()&&view==='ITR')itrPackages=o3Panel(id('fcBody'),'itr',o3Local(),()=>{page=0;draw()});
+ if(smartQuality()&&view==='ITR'){
+  const more=dlg.querySelector('.fcOther');more.querySelector('section')?.remove();
+  itrPackages=o3Panel(more,'itr',o3Local(),()=>{more.querySelector('summary').textContent=more.querySelector('section summary').textContent.includes('Filtro activo')?'Más opciones · Filtro O3 activo':'Más opciones';page=0;draw()});
+ }
  id('fcFind').oninput=()=>{page=0;filters[pid+scope+view]=id('fcFind').value;draw()};draw()
 }
 let selection=[];
@@ -495,13 +524,28 @@ async function edit(r,createKind){
  }
  const fields=Object.entries(schemas[kind]).map(([k,v])=>{
  let value=d[k]||'',attrs=' name="'+esc(k)+'" '+(v===1?'required':'');
- let el=kind==='Punch'&&k==='Punch'?'<select required name="Punch"><option value="">Seleccionar</option>'+(state.punches||[]).map(p=>'<option value="'+esc(p.id)+'" '+(String(value)===String(p.id)?'selected':'')+'>'+esc(p.tag+' · '+p.descripcion)+'</option>').join('')+'</select>':typeof v==='string'&&v.includes('|')?'<select'+attrs+'>'+v.split('|').map(o=>'<option '+(o===value?'selected':'')+'>'+o+'</option>').join('')+'</select>':
+ let el=kind==='Punch'&&k==='Punch'?'<select required name="Punch"><option value="">Seleccionar</option>'+(state.punches||[]).filter(p=>!compact||r||!selectedPunch||view!=='Punch'||String(p.id)===String(selectedPunch.id)).map(p=>'<option value="'+esc(p.id)+'" '+(String(value)===String(p.id)?'selected':'')+'>'+esc(p.tag+' · '+p.descripcion)+'</option>').join('')+'</select>':typeof v==='string'&&v.includes('|')?'<select'+attrs+'>'+v.split('|').map(o=>'<option '+(o===value?'selected':'')+'>'+o+'</option>').join('')+'</select>':
  ['Observaciones','Comentarios','Acción'].includes(k)?'<textarea maxlength="3000"'+attrs+'>'+esc(value)+'</textarea>':'<input maxlength="350" '+(k==='TAG'?'list="fcTags"':'')+' type="'+(typeof v==='string'?v:'text')+'"'+attrs+' value="'+esc(value)+'">';
  return '<label>'+esc(k)+el+'</label>'
  }).join('');
  id('fcBody').innerHTML='<h3>'+esc(titles[kind]||kind)+(r?' · v'+r.version:'')+'</h3><form id="fcForm"><fieldset '+(write?'':'disabled')+'>'+fields+'<datalist id="fcTags">'+(state.tags||[]).map(t=>'<option value="'+esc(t.tag)+'">').join('')+'</datalist>'+(write?'<label>Foto de evidencia<input id="fcFile" type="file" accept="image/jpeg,image/png,image/webp"></label>':'')+'</fieldset><img id="fcPhoto" alt="Evidencia" '+(img?'src="'+esc(img)+'"':'hidden')+'><div class="fcBar">'+(write?'<button>Guardar</button>':'')+button('Volver','reload')+'</div></form>';
  const form=id('fcForm');form.oninput=()=>dirty=true;
  if(smartQuality()&&kind==='Campo'){for(const k of ['Calidad','Smart'])form.elements[k].closest('label').hidden=true;form.elements.ITR.placeholder='Task ID exacto o vacío para todo el TAG';form.elements.ITR.closest('label').append('Se calcula desde Smart. Sin Task ID se evalúa el TAG completo.');}
+ if(compact&&['Campo','Punch'].includes(kind)){
+  const extra=document.createElement('details');extra.innerHTML='<summary>Datos adicionales</summary>';
+  extra.style.gridColumn='1 / -1';
+  for(const name of ['Disciplina','Sistema','Subsistema','IWP','Paquete','Worley','Vencimiento','Responsable']){
+   const el=form.elements.namedItem(name);if(!el)continue;
+   if(r&&d[name])continue;
+   extra.append(el.closest('label'));
+  }
+  if(extra.children.length>1)form.querySelector('fieldset').append(extra);
+ }
+ if(compact&&!r&&selectedPunch&&kind==='Punch'&&view==='Punch'){
+  form.elements.TAG.readOnly=true;
+  form.elements.Punch.closest('label').hidden=true;
+  const title=document.createElement('p');title.textContent=selectedPunch.descripcion;form.before(title);
+ }
  if(kind==='Punch')form.elements.Punch.onchange=()=>{form.elements.TAG.value=(state.punches||[]).find(p=>String(p.id)===form.elements.Punch.value)?.tag||''};
  form.onsubmit=async e=>{
  e.preventDefault();if(!write||busy)return;
@@ -532,6 +576,20 @@ dlg.onclick=async e=>{
  if(a==='execITR'){filters[pid+scope+'ITR']='';return await open('Calidad','ITR')}
  if(a==='execDetail'){const b=q('#nav [data-page="reportes"]');if(!b||b.disabled)throw Error('Informe detallado no disponible');if(close())b.click();return}
  if(a==='rcDirect'&&smartQuality())return await open('Calidad','Avance RC');
+ if(a==='fieldBack'){focusTag=selectedPunch.tag;return await open('Inicio','Ficha TAG')}
+ if(a==='fieldReset'){focusTag='';render();id('fcTagQuery').focus();return}
+ if(a==='fieldPunch')return await open('Punch List','Pendientes');
+ if(a==='fieldPipe')return await open('Piping','Juntas y spools');
+ if(a==='fieldMatrix')return await open(matrixGroup(),'Matriz');
+ if(a==='fieldSearch')return await open('Inicio','Buscar');
+ if(a==='fieldReport')return await open('Informes','Parte diario');
+ if(a==='fieldITR'){filters[pid+scope+'ITR']='';return await open(matrixGroup(),'ITR')}
+ if(a.startsWith('proof')){
+  const d=selection[Number(a.slice(5))]?.data;
+  const p=d&&(state.punches||[]).find(x=>String(x.id)===String(d.Punch)&&keyOf(x.tag)===keyOf(d.TAG));
+  if(!p)throw Error('Actualizá la ficha para consultar el punch.');
+  selectedPunch=p;filters[pid+scope+'Punch']='';return await open('Punch List','Punch')
+ }
  if(a==='qr')return await scan();
  if(a.startsWith('tag')){focusTag=selection[Number(a.slice(3))].data.TAG;return await open('Inicio','Ficha TAG')}
  if(a==='evidence'||a==='activity')return await edit(null,a==='activity'?'Campo':'Punch');
@@ -588,12 +646,14 @@ async function piping(){
 addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='fc-piping'&&e.source===q('#fcBody iframe')?.contentWindow)piping()});
 function compactMenu(bar){
  const quality=access.quality&&access.quality!=='none';
- const links=[['Inicio','Inicio','Resumen'],['Matriz',matrixGroup(),'Matriz'],...(quality?[['Piping','Piping','Juntas y spools']]:[]),['Punch List','Punch List','Pendientes'],['Sistemas y cierre','Sistemas y cierre','Preparación de entrega'],['Informes','Informes','Parte diario']];
+ const links=[[window.BarcodeDetector&&navigator.mediaDevices?'Buscar TAG / QR':'Buscar TAG','Inicio','Ficha TAG'],['Punch List','Punch List','Pendientes'],...(quality?[['Piping','Piping','Juntas y spools']]:[])];
+ const extra=[['Matriz',matrixGroup(),'Matriz'],['Buscar línea o documento','Inicio','Buscar'],['Resumen','Inicio','Resumen'],['Sistemas y cierre','Sistemas y cierre','Preparación de entrega'],['Informes','Informes','Parte diario'],...(quality?[['Documentos','Calidad','Documentos']]:[]),...(admin()?[['Administración','Administración','']]:[])];
  const link=([label,g,t])=>'<button type="button" data-fc="route" data-group="'+esc(g)+'" data-view="'+esc(t)+'">'+esc(label)+'</button>';
- bar.innerHTML=link(['⌕  Buscar TAG, línea o documento','Inicio','Buscar'])+'<nav style="display:grid;gap:4px" aria-label="Secciones">'+links.map(link).join('')+'</nav>'+(quality||admin()?'<details><summary style="padding:12px;cursor:pointer">Herramientas</summary><div style="display:grid">'+(quality?link(['Documentos','Calidad','Documentos']):'')+(admin()?link(['⚙ Administración','Administración','']):'')+'</div></details>':'');
+ bar.innerHTML='<nav style="display:grid;gap:6px" aria-label="Trabajo en campo">'+links.map(link).join('')+'</nav><details><summary style="padding:14px;cursor:pointer">Más opciones</summary><div style="display:grid">'+extra.map(link).join('')+'</div></details>';
  bar.onclick=e=>{
   const b=e.target.closest('[data-group]');if(!b)return;
   const g=b.dataset.group;
+  if(b.dataset.view==='Ficha TAG'&&!dlg.open)focusTag='';
   open(g,g==='Administración'?undefined:b.dataset.view).catch(e=>alert(e.message))
  }
 }
@@ -607,16 +667,32 @@ function inlineTools(){
   box.dataset.owner=liveOwner;
   box.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:8px 0';
   box.innerHTML=items.filter(t=>t!=='Nuevo registro'||access[mod()]==='edit').map(t=>'<button class="btn" type="button" data-fc="'+esc(t)+'">'+esc((t==='Nuevo registro'?'':'Ver ')+(({Campo:'actividades por TAG',Punch:'evidencias de punch'})[t]||t))+'</button>').join('');
+  if(items.length>1)box.innerHTML='<details><summary style="cursor:pointer;padding:12px">Herramientas de matriz</summary>'+box.innerHTML+'</details>';
+  const toggle=document.createElement('button');toggle.type='button';toggle.className='btn';
+  toggle.textContent=section==='control'?'Ver avance':'Resumen y Excel';
+  toggle.onclick=()=>{const yes=host.classList.toggle('fcExpanded');toggle.textContent=yes?'Ocultar resumen':section==='control'?'Ver avance':'Resumen y Excel'};
+  box.append(toggle);
   box.onclick=e=>{if(e.target.dataset.fc==='Punch')selectedPunch=null;if(e.target.dataset.fc==='ITR')filters[pid+mod()+'ITR']='';if(e.target.dataset.fc)open(g,e.target.dataset.fc).catch(e=>alert(e.message))}
  }
+}
+let startedFor='';
+function fieldStart(key){
+ if(!user||!['view','edit'].includes(access[mod()])||startedFor===key)return;
+ if(dlg.open){startedFor=key;return}
+ if(document.querySelector('dialog[open]'))return;
+ const active=q('main>.page.active');
+ if(!active||!active.getClientRects().length)return;
+ startedFor=key;
+ if(!['control','flecapExecutiveState','flecapPrecomHome'].includes(active.id)||location.hash||document.querySelector('input:focus,textarea:focus,select:focus'))return;
+ focusTag='';open('Inicio','Ficha TAG').catch(e=>console.warn(e.message))
 }
 function install(){
  const menu=q('#flecapModernSidebar .fm-menu');
  if(!menu)return;
  if(dlg.open&&(user!==window.PECOM_CURRENT_EMAIL||scope!==mod()||pid!==(localStorage.getItem('flecap_active_project_v1')||'legacy'))){generation++;dirty=false;dlg.close();dlg.replaceChildren()}
- if(!window.PECOM_CURRENT_EMAIL||!sb()){selectedPunch=null;if(compact)document.querySelectorAll('.fcInlineActions').forEach(el=>el.remove());focusTag='';taskIndex.clear();tagIndex.clear();if(id('fcMenu')){id('fcMenu').remove();menu.classList.remove('fcLegacy');window.fcLive=[];window.fcSpools=spoolRows=[];user='';liveOwner='';dlg.close();dlg.replaceChildren()}return}
+ if(!window.PECOM_CURRENT_EMAIL||!sb()){startedFor='';selectedPunch=null;if(compact)document.querySelectorAll('.fcInlineActions').forEach(el=>el.remove());focusTag='';taskIndex.clear();tagIndex.clear();if(id('fcMenu')){id('fcMenu').remove();menu.classList.remove('fcLegacy');window.fcLive=[];window.fcSpools=spoolRows=[];user='';liveOwner='';dlg.close();dlg.replaceChildren()}return}
  let key=[window.PECOM_CURRENT_EMAIL,window.PECOM_ROLE,mod(),document.body.dataset.flecapModuleAccess].join(':');
- if(id('fcMenu')?.dataset.key===key){if(compact)inlineTools();return}
+ if(id('fcMenu')?.dataset.key===key){if(compact){inlineTools();fieldStart(key)}return}
  user=window.PECOM_CURRENT_EMAIL;
  let p=state.flecapModulePermissions?.[user.toLowerCase()]||{};
  access=admin()?{quality:'edit',precom:'edit'}:{quality:p.quality||'none',precom:p.precom||'none'};
@@ -679,7 +755,50 @@ function readiness(punch){
  }
  return result
 }
+function fieldFicha(punch){
+ const tags=new Map([...tagIndex].map(([k,t])=>[k,t.tag]));
+ const list=rows.concat(punch);
+ for(const r of list)if(r.data.TAG&&!tags.has(keyOf(r.data.TAG)))tags.set(keyOf(r.data.TAG),r.data.TAG);
+ const k=keyOf(focusTag),active=tags.get(k),t=tagIndex.get(k);
+ const body=id('fcBody');
+ body.innerHTML='<section id="fcField"><div class="fieldSearch"><input type="search" id="fcTagQuery" autocomplete="off" aria-label="Buscar TAG" placeholder="Escribí el TAG" value="'+esc(active||'')+'">'+(window.BarcodeDetector&&navigator.mediaDevices?button('Leer QR','qr'):'')+'</div><div id="fcChoices"></div><div id="fcDetail"></div></section>';
+ const input=id('fcTagQuery'),choices=id('fcChoices'),detail=id('fcDetail');
+ function home(){
+  detail.innerHTML='<div class="fieldLinks">'+button('Punch List','fieldPunch')+(access.quality&&access.quality!=='none'?button('Piping','fieldPipe'):'')+'</div><details><summary>Más opciones</summary><div class="fieldLinks">'+button('Matriz','fieldMatrix')+button('Todos los ITR','fieldITR')+button('Buscar línea o documento','fieldSearch')+button('Informes','fieldReport')+button('Actualizar','reload')+'</div></details>';
+ }
+ function choose(v){focusTag=v;fieldFicha(punch);dlg.scrollTop=0}
+ input.oninput=()=>{
+  detail.replaceChildren();choices.replaceChildren();
+  const term=keyOf(input.value);
+  if(!term){focusTag='';home();return}
+  const hits=[...tags].filter(([key])=>key.includes(term)).sort(([a],[b])=>Number(b===term)-Number(a===term));
+  if(!hits.length){choices.textContent='Sin coincidencias en este módulo';return}
+  for(const [key,v] of hits.slice(0,10)){
+   const b=document.createElement('button');b.type='button';b.textContent=[v,tagIndex.get(key)?.descripcion].filter(Boolean).join(' · ');b.onclick=()=>choose(v);choices.append(b);
+  }
+  if(hits.length>10)choices.append('Hay '+hits.length+' coincidencias. Completá el TAG para acotar la búsqueda.');
+ };
+ input.onkeydown=e=>{if(e.key==='Enter'){const v=tags.get(keyOf(input.value));if(v)choose(v);else if(choices.children.length===1)choices.firstChild.click()}};
+ if(!active){home();return}
+ input.onfocus=()=>input.select();
+ selection=list.filter(r=>keyOf(r.data.TAG)===k||r.kind==='Cierre'&&t?.subsistema&&keyOf(r.data.Subsistema)===keyOf(t.subsistema)&&keyOf(r.data.Sistema)===keyOf(t.sistema));
+ const pending=[],issues=[],history=[],other=[];
+ let count=0,done=0;
+ selection.forEach((r,i)=>{
+  const d=r.data,isITR=r.sc||r.kind==='ITR',issue=r.kind==='Pendiente';
+  const complete=r.sc?closed(d):issue?d.Estado==='Cerrado':keyOf(d.Resultado)==='aceptado';
+  if(isITR){count++;if(complete)done++}
+  const title=issue?'Punch '+(d.Clase||'')+' · '+(d.Descripción||d.Punch):d.Registro||d.Actividad||d.Título||d.Descripción||d.Acción||d.Tipo||r.kind;
+  const info=[r.sc?(complete?'Cerrado':d['Estado SC']?'Sin cierre':'Sin estado'):d.Estado||d.Resultado,d.Construcción,d.Calidad,d.Responsable,alertOf(d)].filter(v=>v&&v!==title).join(' · ');
+  const action=issue?button('Evidencias','proof'+i):r.id?button('Ver','row'+i):'';
+  const dest=isITR||issue?complete?history:issue?issues:pending:other;
+  dest.push('<article class="fcItem"><div><b>'+esc(title)+'</b><br><small>'+esc(info)+'</small></div>'+action+'</article>');
+ });
+ const section=(name,items,expanded)=>items.length?'<details '+(expanded?'open':'')+'><summary>'+name+' ('+items.length+')</summary>'+items.join('')+'</details>':'';
+ detail.innerHTML='<h3>'+esc(active)+'</h3><div>'+esc([t?.descripcion,t?.sistema,t?.subsistema].filter(Boolean).join(' · '))+'</div><p>'+(count?done+' de '+count+(smartQuality()?' ITR cerrados en Smart':' ITR aceptados'):'Sin ITR asociados')+' · '+issues.length+' punch abiertos</p><div class="fieldLinks">'+(scope==='quality'&&access[scope]==='edit'?button('Registrar actividad','activity'):'')+button('Otro TAG','fieldReset')+'</div>'+section('Punch abiertos',issues,true)+section('ITR pendientes',pending,true)+section('Actividades y documentos',other,false)+section('Historial de ITR y punch',history,false)+'<details><summary>Más opciones</summary><div class="fieldLinks">'+button('Punch List','fieldPunch')+button('Actualizar','reload')+button('Excel','xls')+'</div></details>';
+}
 function ficha(punch){
+ if(compact)return fieldFicha(punch);
  const list=rows.concat(punch),tags=new Map([...tagIndex].map(([k,t])=>[k,t.tag]));
  for(const r of list)if(r.data.TAG)tags.set(keyOf(r.data.TAG),r.data.TAG);
  const t=tagIndex.get(keyOf(focusTag)),active=tags.get(keyOf(focusTag));
