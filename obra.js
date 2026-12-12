@@ -124,7 +124,7 @@ async function open(g,t){
  }catch{body.textContent='No se pudo consultar el cómputo de pulgadas.'}
  return
  }
- if(view==='Juntas y spools'){id('fcBody').innerHTML='<iframe title="Juntas y spools" src="/soldadura-rio-tinto.html?panel=1"></iframe>';if(compact)o3Panel(id("fcBody"),"pipe",o3Local());return}
+ if(view==='Juntas y spools'){id('fcBody').innerHTML='<iframe title="Juntas y spools" src="/soldadura-rio-tinto.html?panel=1"></iframe>';if(compact){o3Panel(id("fcBody"),"pipe",o3Local());linePanel(id("fcBody"))}return}
  const seq=generation;id('fcStatus').textContent='Actualizando registros…';
  try{
  guard();
@@ -180,6 +180,59 @@ function o3Index(steps){
  }
  for(const tag of shared)byTag.delete(tag);
  return {index,byTag,multi,other,blank}
+}
+function lineGroups(sheets){
+ const groups=new Map();
+ for(const [name,i,j,m] of [['DETALLE BOP+OSBL',4,11,12],['DETALLE SHELTON',3,14,15]]){
+  const [headers,...rows]=sheets[name]||[];
+  if(!headers||!/^owner/i.test(headers[i])||!/^pulgadas/i.test(headers[j])||!rows.length)throw Error('Revisá las columnas de '+name);
+  for(const r of rows){
+   if(!r.some(x=>x!=null&&x!==''))continue;
+   if(!Number.isFinite(r[j])||!r[0])throw Error('Revisá área y pulgadas en '+name+'. Guardá el Excel con las fórmulas calculadas.');
+   const line=String(r[i]??'').trim(),ref=i===4?r[2]:r[1];
+   const k=[r[0],line,ref,r[m]],id=JSON.stringify(k);
+   if(!groups.has(id))groups.set(id,[...k,0]);
+   groups.get(id)[4]+=r[j];
+  }
+ }
+ return [...groups.values()]
+}
+function linePanel(host){
+ const key='fc.lines.1.'+pid+'.'+user,seq=generation;
+ let data=null;
+ try{data=JSON.parse(localStorage.getItem(key))}catch{}
+ const el=document.createElement('details');
+ el.innerHTML='<summary style="cursor:pointer;padding:10px">Líneas y pulgadas previstas · BOP / OSBL / SHELTON</summary><div class="fcBar"><label>Importar cómputo <input type="file" accept=".xlsx,.xlsm"></label><input type="search" placeholder="Línea, área, CWA o plano"><select aria-label="Asignación"><option>Todos</option><option>Individuales</option><option>Compartidas</option><option>Revisar</option></select></div><small>Archivo local. BOP Tren 2 replica al Tren 1. SHELTON incluye pulgadas FF. Las cantidades compartidas se muestran una sola vez por grupo.</small><p></p><div class="fcScroll" style="max-height:300px;overflow:auto"></div>';
+ host.prepend(el);
+ const [file,search]=el.querySelectorAll('input'),filter=el.querySelector('select');
+ function drawLines(){
+  if(!data)return;
+  const term=keyOf(search.value),names=new Set(),items=[];
+  let inches=0;
+  for(const [area,line,ref,mat,n] of data.groups){
+   const parts=line.split('/').map(v=>v.trim());
+   const kind=parts.some(v=>!/^\d{4}-/.test(v))?3:parts.length>1?2:1;
+   if(filter.selectedIndex&&filter.selectedIndex!==kind||term&&!keyOf([area,line,ref,mat].join(' ')).includes(term))continue;
+   if(kind!==3)parts.forEach(v=>names.add(v));
+   inches+=n;
+   items.push([area,line||'Sin código',ref,mat,n.toLocaleString('es-AR'),['','Individual','Compartida','Revisar'][kind]])
+  }
+  el.querySelector('p').textContent=data.name+' · '+names.size+' códigos distintos · '+inches.toLocaleString('es-AR')+' pulg. en los grupos visibles';
+  el.querySelector('.fcScroll').innerHTML='<table><thead><tr><th>Área</th><th>Línea</th><th>CWA / Plano</th><th>Material</th><th>Pulg.</th><th>Asignación</th></tr></thead><tbody>'+items.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
+ }
+ file.onchange=async()=>{
+  const f=file.files[0];if(!f)return;
+  file.disabled=true;
+  try{
+   const bytes=await f.arrayBuffer();if(seq!==generation)return;guard();
+   if(!window.XLSX)throw Error('Lector de Excel no disponible.');
+   const names=['DETALLE BOP+OSBL','DETALLE SHELTON'],book=XLSX.read(bytes,{type:'array',sheets:names,dense:true});
+   const groups=lineGroups(Object.fromEntries(names.map(n=>[n,XLSX.utils.sheet_to_json(book.Sheets[n],{header:1,defval:null})])));
+   if(data&&!confirm('¿Reemplazar el cómputo local de líneas?'))return;
+   const next={name:f.name,groups};localStorage.setItem(key,JSON.stringify(next));data=next;search.value='';filter.selectedIndex=0;drawLines()
+  }catch(e){alert(e.message)}finally{file.disabled=false;file.value=''}
+ };
+ el.ontoggle=()=>{if(el.open)drawLines()};search.oninput=filter.onchange=drawLines
 }
 function o3Panel(host,mode,rc,change){
  const pipe=mode==='pipe',master=pipe?o3Master.filter(x=>x[5]==='PPI'):o3Master;
