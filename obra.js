@@ -23,7 +23,7 @@ const groups={
  Informes:['Informe de avance','Parte diario','Últimos 7 días','Dossier'],
  Administración:['Maestro','Historial','Usuarios','Mantenimiento','Configuración','Respaldo']
 };
-if(pid==='rio-tinto-cm6003')groups.Piping.unshift('Juntas y spools');
+if(pid==='rio-tinto-cm6003')groups.Piping.unshift('Juntas y spools','Pulgadas previstas');
 const native={'Matriz':'control','Indicadores':'#flecapCompletionBtn','Nuevo registro':'@newrecord','Excel':'@excel','Seguimiento':'#flecapPipingQualityBtn','Trazabilidad':'#flecapTraceabilityBtn','Pendientes':'punch','Sistemas / Actas':'subactas','Informe de avance':'reportes','Maestro':'maestro','Historial':'auditoria','Usuarios':'@users','Configuración':'@config','Mantenimiento':'@maintenance'};
 const titles={Campo:'Construcción y Calidad',Punch:'Evidencias de Punch',ITR:'Inspecciones por TAG',Equipos:'Recepción y preservación',Cierre:'Dossiers y actas'};
 const dlg=document.createElement('dialog');dlg.id='fcPanel';document.body.append(dlg);
@@ -75,6 +75,21 @@ async function open(g,t){
  if(view===g){
  const explain={'Calidad':'Matriz de registros, inspecciones, seguimiento documental y preservación por TAG.',Precomisionado:'Registros y pruebas por sistema y subsistema.',Piping:'Seguimiento por línea, pulgadas y curva S. Trazabilidad por junta e isométrico.','Punch List':'Abrí Pendientes para gestionar los Punch A, B y C. Vinculá el registro fotográfico en Evidencias de Punch.','Sistemas y cierre':'Seguimiento de dossiers, actas RFC y RFSU.',Informes:'Los cortes diarios y semanales muestran la última actualización de los registros de seguimiento.',Administración:'Gestión de permisos, maestros y respaldos del módulo activo.'};
  id('fcBody').textContent=pipingError&&g==='Piping'?pipingError:explain[g];return}
+ if(view==='Pulgadas previstas'){
+ const body=id('fcBody');body.textContent='Consultando cómputo…';
+ try{
+ guard();
+ const {data,error}=await sb().from('fc_piping_estimates').select('*').eq('project_id',pid).order('area').order('material');
+ guard();if(error||!data?.length)throw Error();
+ const fmt=n=>Number(n).toLocaleString('es-AR',{maximumFractionDigits:3});
+ const cols=['total','shop','field_in'];
+ const table=(items)=>'<div class="fcScroll"><table><thead><tr><th>Área</th><th>Material</th><th>Total (pulg)</th><th>Taller</th><th>Campo</th></tr></thead><tbody>'+items.map(r=>'<tr><td>'+esc(r.area)+'</td><td>'+esc(r.material)+'</td>'+cols.map(k=>'<td>'+fmt(r[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+ const sum=(area,items)=>({area,material:'Todos',...Object.fromEntries(cols.map(k=>[k,items.reduce((a,b)=>a+Number(b[k]),0)]))});
+ const areas=[...new Set(data.map(r=>r.area))].map(a=>sum(a,data.filter(r=>r.area===a)));
+ body.innerHTML='<p>Estimación de ingeniería. No suma avance ejecutado.</p>'+table([...areas,sum('Total',data)])+'<p>BOP Tren 2 replica al Tren 1. SHELTON considera solo FF de campo. Taller estimado en 70 % para CS, SS y DS. LIMBO SPEC queda por clasificar.</p><details><summary>Ver por material</summary>'+table(data)+'</details><p>'+esc(data[0].source_file)+'</p>';
+ }catch{body.textContent='No se pudo consultar el cómputo de pulgadas.'}
+ return
+ }
  if(view==='Juntas y spools'){id('fcBody').innerHTML='<iframe title="Juntas y spools" src="/soldadura-rio-tinto.html?panel=1"></iframe>';return}
  const seq=generation;id('fcStatus').textContent='Actualizando registros…';
  try{
