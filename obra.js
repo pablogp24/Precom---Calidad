@@ -62,6 +62,20 @@ const matrixGroup=()=>mod()==='quality'?'Calidad':'Precomisionado';
 function shortcuts(g,items){
  return items.filter(t=>t!==view||!dlg.open).filter(t=>t!=='Nuevo registro'||access[mod()]==='edit').map(t=>button(({Campo:'Actividades por TAG',ITR:'ITR',Punch:'Evidencias',Buscar:'Buscar',Resumen:'Inicio','Juntas y spools':'Juntas y spools','Parte diario':'Por fecha'})[t]||titles[t]||t,'tab'+t)).join('')
 }
+function precomSummary(tags){
+ const systems=new Map();
+ for(const t of tags){
+  const sys=t.sistema||'Sin sistema',sub=t.subsistema||'Sin subsistema';
+  if(!systems.has(sys))systems.set(sys,new Map());
+  const subs=systems.get(sys);
+  if(!subs.has(sub))subs.set(sub,[]);
+  subs.get(sub).push(t);
+ }
+ const counts=list=>{const p=progressForTags(list);return p.total?p.done+' / '+p.total:'Sin registros'};
+ return '<h3>Avance de Precomisionado</h3><p>Registros realizados o presentados sobre el total asignado</p>'+
+ (Array.from(systems,([sys,subs])=>'<details style="padding:10px 0;border-bottom:1px solid #66889955"><summary style="cursor:pointer;overflow-wrap:anywhere">'+esc(sys)+' · <b>'+counts([...subs.values()].flat())+'</b></summary>'+
+ Array.from(subs,([sub,list])=>'<div style="padding:8px 12px;overflow-wrap:anywhere">'+esc(sub)+' · '+counts(list)+'</div>').join('')+'</details>').join('')||'<p>Sin TAG de Precomisionado cargados.</p>');
+}
 function compactHeader(){
  const sets={Inicio:['Resumen','Buscar','Indicadores'],Calidad:['Matriz','Avance RC','ITR','Campo'],Precomisionado:['Matriz','ITR'],Informes:['Parte diario',smartQuality()?'Informe ejecutivo':'Informe de avance','Dossier']};
  const tabs=sets[group]||groups[group];
@@ -480,6 +494,7 @@ function render(){
  const tasks=rows.filter(r=>r.sc),stats=smartQuality()?{done:tasks.filter(r=>closed(r.data)).length,total:tasks.length}:progressForTags(state.tags||[]);
  const card=(k,v)=>'<div><strong>'+v+'</strong>'+k+'</div>';
  html='<div class="fcGrid">'+card(smartQuality()?'Registros cerrados en Smart':'Registros realizados o presentados',stats.done+' / '+stats.total)+(scope==='quality'?card('Construcción completa',c+' / '+f.length)+card('Calidad finalizada',l+' / '+f.length)+card('Terminadas sin liberación',f.filter(r=>r.data.Construcción==='Completa'&&r.data.Calidad!=='Finalizada').length):'')+card('Punch abiertos',punch.filter(p=>p.data.Estado==='Abierto').length)+'</div><h3>Alertas del módulo</h3>';
+ if(compact&&scope==='precom')html=html.replace('<h3>Alertas del módulo</h3>',precomSummary(state.tags||[])+'<h3>Alertas de Precomisionado</h3>');
  if(compact&&smartQuality()){
   const rc=o3Local();
   const valid=rc?.list.filter(r=>r[8]>0&&r[7]>=0&&r[7]<=r[8]+1e-8)||[];
@@ -653,10 +668,12 @@ async function piping(){
 }
 addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='fc-piping'&&e.source===q('#fcBody iframe')?.contentWindow)piping()});
 function compactMenu(bar){
- const quality=access.quality&&access.quality!=='none';
- const links=[['Inicio','Inicio','Resumen'],['Matriz',matrixGroup(),'Matriz'],...(quality?[['Piping','Piping','Juntas y spools']]:[]),['Punch List','Punch List','Pendientes'],['Sistemas y cierre','Sistemas y cierre','Preparación de entrega'],['Informes','Informes','Parte diario']];
+ const quality=mod()==='quality';
+ const closeLink=['Sistemas y cierre','Sistemas y cierre','Preparación de entrega'];
+ const links=[['Inicio','Inicio','Resumen'],['Matriz',matrixGroup(),'Matriz'],['Punch List','Punch List','Pendientes'],...(quality?[]:[closeLink]),['Informes','Informes',quality?'Informe ejecutivo':'Informe de avance']];
  const link=([label,g,t])=>'<button type="button" data-fc="route" data-group="'+esc(g)+'" data-view="'+esc(t)+'">'+esc(label)+'</button>';
- bar.innerHTML=link(['⌕  Buscar TAG, línea o documento','Inicio','Buscar'])+'<nav style="display:grid;gap:4px" aria-label="Secciones">'+links.map(link).join('')+'</nav>'+(quality||admin()?'<details><summary style="padding:12px;cursor:pointer">Herramientas</summary><div style="display:grid">'+(quality?link(['Documentos','Calidad','Documentos']):'')+(admin()?link(['⚙ Administración','Administración','']):'')+'</div></details>':'');
+ const tools=[...(access[mod()]==='edit'?[['Actualizar desde Excel',matrixGroup(),'Excel']]:[]),...(quality?[['Documentos','Calidad','Documentos'],closeLink]:[['Informes por fecha','Informes','Parte diario'],['Dossier','Informes','Dossier']]),...(admin()?[['⚙ Administración','Administración','']]:[])];
+ bar.innerHTML=link([quality?'⌕ Buscar TAG, línea o documento':'⌕ Buscar TAG o documento','Inicio','Buscar'])+'<nav style="display:grid;gap:4px" aria-label="Secciones">'+links.map(link).join('')+'</nav><details><summary style="padding:12px;cursor:pointer">Herramientas</summary><div style="display:grid">'+tools.map(link).join('')+'</div></details>';
  bar.onclick=e=>{
   const b=e.target.closest('[data-group]');if(!b)return;
   const g=b.dataset.group;
@@ -665,15 +682,15 @@ function compactMenu(bar){
 }
 function inlineTools(){
  punchLinks();
- for(const [section,g,items] of [['control',matrixGroup(),mod()==='quality'?['Avance RC','ITR','Campo','Excel']:['ITR','Nuevo registro','Excel']],['punch','Punch List',['Punch']]]){
+ for(const [section,g,items] of [['control',matrixGroup(),mod()==='quality'?['Juntas y spools','ITR','Campo']:['ITR','Nuevo registro']],['punch','Punch List',['Punch']]]){
   const host=id(section);if(!host)continue;
   let box=host.querySelector('.fcInlineActions');
   if(box?.dataset.owner===liveOwner)continue;
   if(!box){box=document.createElement('div');box.className='fcInlineActions';host.prepend(box)}
   box.dataset.owner=liveOwner;
   box.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:8px 0';
-  box.innerHTML=items.filter(t=>t!=='Nuevo registro'||access[mod()]==='edit').map(t=>'<button class="btn" type="button" data-fc="'+esc(t)+'">'+esc((t==='Nuevo registro'?'':'Ver ')+(({Campo:'actividades por TAG',Punch:'evidencias de punch'})[t]||t))+'</button>').join('');
-  box.onclick=e=>{if(e.target.dataset.fc==='Punch')selectedPunch=null;if(e.target.dataset.fc==='ITR')filters[pid+mod()+'ITR']='';if(e.target.dataset.fc)open(g,e.target.dataset.fc).catch(e=>alert(e.message))}
+  box.innerHTML=items.filter(t=>t!=='Nuevo registro'||access[mod()]==='edit').map(t=>'<button class="btn" type="button" data-fc="'+esc(t)+'">'+esc((t==='Nuevo registro'?'':'Ver ')+(({'Juntas y spools':'Piping',Campo:'actividades por TAG',Punch:'evidencias de punch'})[t]||t))+'</button>').join('');
+  box.onclick=e=>{if(e.target.dataset.fc==='Punch')selectedPunch=null;if(e.target.dataset.fc==='ITR')filters[pid+mod()+'ITR']='';if(e.target.dataset.fc)open(e.target.dataset.fc==='Juntas y spools'?'Piping':g,e.target.dataset.fc).catch(e=>alert(e.message))}
  }
 }
 function install(){
