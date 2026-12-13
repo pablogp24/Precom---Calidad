@@ -805,6 +805,80 @@ if(pid==='rio-tinto-cm6003'){
   try{await open('Calidad','ITR')}catch(err){alert(err.message)}
  },true);
 }
+
+function pipingRows(groups,tags){
+ const key=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,'');
+ const known=new Set(tags.map(t=>key(t.tag))), map=new Map();
+ for(const [area,line,ref,material] of groups){
+  for(const part of String(line||'').split('/')){
+   const tag=part.trim(), k=key(tag);
+   if(!/^\d{4}-.+/.test(tag)||known.has(k))continue;
+   if(!map.has(k))map.set(k,{tag,details:new Set()});
+   map.get(k).details.add([area,material,ref].filter(Boolean).join(' · '));
+  }
+ }
+ return Array.from(map.values(),r=>({tag:r.tag,description:[...r.details].join(' / ')}))
+}
+if(pid==='rio-tinto-cm6003'){
+ let owner='',source=[],lines=[],lastTags=null,lastCount=-1,next=0,serial=0,limit=5,previous='',failed=false;
+ const permitted=()=>smartQuality()&&user&&user===window.PECOM_CURRENT_EMAIL&&['view','edit'].includes(access.quality)&&sb();
+ const style=document.createElement('style');style.textContent='#fcMatrixLines[data-results] + #tagBoard > .empty{display:none!important}';document.head.append(style);
+ const originalFilters=populateFilters;
+ populateFilters=function(){
+  const f=id('filterDisc'),keep=f?.value==='Piping';
+  originalFilters();
+  if(f&&permitted()){
+   if(!Array.from(f.options).some(o=>o.value==='Piping'))f.add(new Option('Piping','Piping'));
+   if(keep)f.value='Piping'
+  }
+ };
+ function drawMatrixLines(){
+  const board=id('tagBoard');
+  let box=id('fcMatrixLines');
+  if(!board||!permitted()||owner!==user){box?.remove();return}
+  const disc=id('filterDisc')?.value,term=keyOf(searchTag.value);
+  if((disc&&disc!=='Piping')||filterSys.value||filterSub.value||['PENDING','DONE','OBS'].includes(quick)){
+   box?.remove();return
+  }
+  if(lastTags!==state.tags||lastCount!==state.tags.length){
+   lastTags=state.tags;lastCount=lastTags.length;lines=pipingRows(source,lastTags)
+  }
+  const matches=term?lines.filter(r=>keyOf(r.tag+' '+r.description).includes(term)):lines;
+  if(!matches.length&&!failed){box?.remove();return}
+  if(!box){
+   box=document.createElement('details');box.id='fcMatrixLines';box.style.cssText='margin:10px 0;padding:10px;border:1px solid #4286a766;border-radius:10px';
+   board.before(box);previous=''
+  }
+  const signature=JSON.stringify([term,disc]);
+  if(signature!==previous){previous=signature;limit=term||disc?20:5;box.open=true}
+  const html='<summary style="cursor:pointer;font-weight:600">Piping · '+matches.length+' líneas adicionales sin ITR asociado'+(failed?' · Error al actualizar el cómputo':'')+'</summary>'+
+    matches.slice(0,limit).map(r=>'<div style="padding:8px 0;border-top:1px solid #4286a733;overflow-wrap:anywhere"><b>'+esc(r.tag)+'</b> <small>'+esc(r.description)+'</small></div>').join('')+
+    (matches.length>limit?'<button type="button" class="btn">Mostrar más líneas</button>':'');
+  if(box._content!==html){box.innerHTML=html;box._content=html;const b=box.querySelector('button');if(b)b.onclick=()=>{limit+=100;drawMatrixLines()}}
+  box.toggleAttribute('data-results',!!matches.length)
+ }
+ function syncMatrixLines(){
+  if(!permitted()||owner!==user){
+   owner='';source=[];lines=[];lastTags=null;next=0;serial++;failed=false;id('fcMatrixLines')?.remove();
+   if(!permitted())return;
+   owner=user;const f=id('filterDisc');if(f&&!Array.from(f.options).some(o=>o.value==='Piping'))f.add(new Option('Piping','Piping'))
+  }
+  if(!id('tagBoard')?.getClientRects().length)return;
+  drawMatrixLines();
+  if(Date.now()<next)return;
+  next=Infinity;const token=++serial;
+  getLines().then(groups=>{
+   if(token!==serial)return;
+   source=groups;lastTags=null;failed=false;
+  }).catch(()=>{if(token===serial)failed=true}).finally(()=>{
+   if(token===serial){next=Date.now()+(failed?15000:120000);drawMatrixLines()}
+  })
+ }
+ const watchBoard=()=>{lastTags=null;drawMatrixLines()};
+ if(id('tagBoard'))new MutationObserver(watchBoard).observe(id('tagBoard'),{childList:true});
+ setInterval(syncMatrixLines,1400);
+}
+
 setInterval(install,1400);install();
 })();
 
