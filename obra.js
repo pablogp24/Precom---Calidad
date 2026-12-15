@@ -22,7 +22,7 @@ const groups={
  Informes:['Informe de avance','Parte diario','Últimos 7 días','Dossier'],
  Administración:['Maestro','Historial','Usuarios','Mantenimiento','Configuración','Respaldo']
 };
-if(pid==='rio-tinto-cm6003')groups.Piping.unshift('Juntas y spools','Pulgadas previstas');
+if(pid==='rio-tinto-cm6003')groups.Piping=['Seguimiento y trazabilidad'];
 const native={'Matriz':'control','Indicadores':'#flecapCompletionBtn','Nuevo registro':'@newrecord','Excel':'@excel','Seguimiento':'#flecapPipingQualityBtn','Trazabilidad':'#flecapTraceabilityBtn','Pendientes':'punch','Sistemas / Actas':'subactas','Informe de avance':'reportes','Maestro':'maestro','Historial':'auditoria','Usuarios':'@users','Configuración':'@config','Mantenimiento':'@maintenance'};
 const titles={Campo:'Construcción y Calidad',Punch:'Evidencias de Punch',ITR:'Inspecciones por TAG',Cierre:'Dossiers y actas'};
 const dlg=document.createElement('dialog');dlg.id='fcPanel';document.body.append(dlg);
@@ -77,7 +77,7 @@ function precomSummary(tags){
  Array.from(subs,([sub,list])=>'<div style="padding:8px 12px;overflow-wrap:anywhere">'+esc(sub)+' · '+counts(list)+'</div>').join('')+'</details>').join('')||'<p>Sin TAG de Precomisionado cargados.</p>');
 }
 function compactHeader(){
- const sets={Inicio:['Resumen','Buscar','Indicadores'],Calidad:['Matriz','Avance RC','ITR','Campo'],Precomisionado:['Matriz','ITR'],Informes:['Parte diario',smartQuality()?'Informe ejecutivo':'Informe de avance','Dossier']};
+ const sets={Inicio:['Buscar','Indicadores'],Calidad:['Matriz','Avance RC','ITR','Campo'],Precomisionado:['Matriz','ITR'],Informes:['Parte diario',smartQuality()?'Informe ejecutivo':'Informe de avance','Dossier']};
  const tabs=sets[group]||groups[group];
  const label=({'Parte diario':'Informes por fecha',Resumen:'Inicio',Campo:'Actividades por TAG'})[view]||titles[view]||view;
  dlg.innerHTML='<div class="fcHead"><div><small>CM6003 · '+matrixGroup()+'</small><h2>'+esc(label)+'</h2></div>'+button('Cerrar','close')+'</div><div class="fcBar">'+shortcuts(group,tabs.filter(t=>t!==view))+'</div><div role="status" id="fcStatus"></div><div id="fcBody"></div>';
@@ -110,6 +110,7 @@ async function open(g,t){
  }
  group=g;view=t||groups[g][0];scope=mod();page=0;
  if(smartQuality()&&view==='Informe de avance')view='Informe ejecutivo';
+ if(compact&&g==='Piping')return openTracking();
  if(native[view]&&t){
  if(view==='Indicadores'&&scope==='precom'&&window.FLECAP_OPEN_PRECOM_HOME){window.FLECAP_OPEN_PRECOM_HOME();return}
  if(view==='Usuarios'){id('configBtn')?.click();setTimeout(()=>id('configUsersPermissionsBtn')?.click(),180);return}
@@ -123,22 +124,6 @@ async function open(g,t){
  if(view===g){
  const explain={'Calidad':'Matriz de registros, inspecciones y seguimiento documental por TAG.',Precomisionado:'Registros y pruebas por sistema y subsistema.',Piping:'Seguimiento por línea, pulgadas y curva S. Trazabilidad por junta e isométrico.','Punch List':'Abrí Pendientes para gestionar los Punch A, B y C. Vinculá el registro fotográfico en Evidencias de Punch.','Sistemas y cierre':'Seguimiento de dossiers, actas RFC y RFSU.',Informes:'Los cortes diarios y semanales muestran la última actualización de los registros de seguimiento.',Administración:'Gestión de permisos, maestros y respaldos del módulo activo.'};
  id('fcBody').textContent=pipingError&&g==='Piping'?pipingError:explain[g];return}
- if(view==='Pulgadas previstas'){
- const body=id('fcBody');body.textContent='Consultando cómputo…';
- try{
- guard();
- const {data,error}=await sb().from('fc_piping_estimates').select('area,material,total,shop,field_in').eq('project_id',pid).order('area').order('material');
- guard();if(error||!data?.length)throw Error();
- const fmt=n=>Number(n).toLocaleString('es-AR',{maximumFractionDigits:3});
- const cols=['total','shop','field_in'];
- const table=(items)=>'<div class="fcScroll"><table><thead><tr><th>Área</th><th>Material</th><th>Total (pulg)</th><th>Taller</th><th>Campo</th></tr></thead><tbody>'+items.map(r=>'<tr><td>'+esc(r.area)+'</td><td>'+esc(r.material)+'</td>'+cols.map(k=>'<td>'+fmt(r[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
- const sum=(area,items)=>({area,material:'Todos',...Object.fromEntries(cols.map(k=>[k,items.reduce((a,b)=>a+Number(b[k]),0)]))});
- const areas=[...new Set(data.map(r=>r.area))].map(a=>sum(a,data.filter(r=>r.area===a)));
- body.innerHTML='<p>Estimación de ingeniería. No suma avance ejecutado.</p>'+table([...areas,sum('Total',data)])+'<p>BOP Tren 2 replica al Tren 1. SHELTON considera solo FF de campo. Taller estimado en 70 % para CS, SS y DS. LIMBO SPEC queda por clasificar.</p><details><summary>Ver por material</summary>'+table(data)+'</details><p>'+esc(data[0].source_file)+'</p>';
- }catch{body.textContent='No se pudo consultar el cómputo de pulgadas.'}
- return
- }
- if(view==='Juntas y spools'){id('fcBody').innerHTML='<iframe title="Juntas y spools" src="/soldadura-rio-tinto.html?panel=1"></iframe>';if(compact){o3Panel(id("fcBody"),"pipe",o3Local());linePanel(id("fcBody"))}return}
  const seq=generation;id('fcStatus').textContent='Actualizando registros…';
  try{
  guard();
@@ -288,23 +273,23 @@ function linePanel(host){
  let data=null;
  try{data=JSON.parse(localStorage.getItem(key))}catch{}
  const el=document.createElement('details');
- el.innerHTML='<summary style="cursor:pointer;padding:10px">Líneas y pulgadas previstas · BOP / OSBL / SHELTON</summary><div class="fcBar"><label>Importar cómputo <input type="file" accept=".xlsx,.xlsm"></label><input type="search" placeholder="Línea, área, CWA o plano"><select aria-label="Asignación"><option>Todos</option><option>Individuales</option><option>Compartidas</option><option>Revisar</option></select></div><small>Importación manual solo para consulta local. BOP Tren 2 replica al Tren 1. SHELTON incluye pulgadas FF. Las cantidades compartidas se muestran una sola vez por grupo.</small><p></p><div class="fcScroll" style="max-height:300px;overflow:auto"></div>';
+ el.innerHTML='<summary style="cursor:pointer;padding:10px">Líneas · BOP / OSBL / SHELTON</summary><div class="fcBar"><label>Importar cómputo <input type="file" accept=".xlsx,.xlsm"></label><input type="search" placeholder="Línea, área, CWA o plano"><select aria-label="Asignación"><option>Todos</option><option>Individuales</option><option>Compartidas</option><option>Revisar</option></select></div><small>Importación manual solo para consulta local. BOP Tren 2 replica al Tren 1.</small><p></p><div class="fcScroll" style="max-height:300px;overflow:auto"></div>';
  host.prepend(el);
  const [file,search]=el.querySelectorAll('input'),filter=el.querySelector('select');
  function drawLines(){
   if(!data)return;
   const term=keyOf(search.value),names=new Set(),items=[];
-  let inches=0;
+
   for(const [area,line,ref,mat,n] of data.groups){
    const parts=line.split('/').map(v=>v.trim());
    const kind=parts.some(v=>!/^\d{4}-/.test(v))?3:parts.length>1?2:1;
    if(filter.selectedIndex&&filter.selectedIndex!==kind||term&&!keyOf([area,line,ref,mat].join(' ')).includes(term))continue;
    if(kind!==3)parts.forEach(v=>names.add(v));
-   inches+=n;
-   items.push([area,line||'Sin código',ref,mat,n.toLocaleString('es-AR'),['','Individual','Compartida','Revisar'][kind]])
+
+   items.push([area,line||'Sin código',ref,mat,['','Individual','Compartida','Revisar'][kind]])
   }
-  el.querySelector('p').textContent=data.name+' · '+names.size+' códigos distintos · '+inches.toLocaleString('es-AR')+' pulg. en los grupos visibles';
-  el.querySelector('.fcScroll').innerHTML='<table><thead><tr><th>Área</th><th>Línea</th><th>CWA / Plano</th><th>Material</th><th>Pulg.</th><th>Asignación</th></tr></thead><tbody>'+items.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
+  el.querySelector('p').textContent=data.name+' · '+names.size+' códigos distintos';
+  el.querySelector('.fcScroll').innerHTML='<table><thead><tr><th>Área</th><th>Línea</th><th>CWA / Plano</th><th>Material</th><th>Asignación</th></tr></thead><tbody>'+items.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
  }
  file.onchange=async()=>{
   const f=file.files[0];if(!f)return;
@@ -504,7 +489,7 @@ function render(){
  list=rows.concat(punch).filter(r=>alertOf(r.data))
  }else if(view==='Buscar'){
  list=rows.concat(punch,(state.tags||[]).map(t=>({kind:'Matriz',data:{TAG:t.tag,Descripción:t.descripcion,Sistema:t.sistema,Subsistema:t.subsistema}})));
- if(scope==='quality')list=list.concat(plannedLines.map(([area,line,ref,mat,n])=>({kind:'Línea prevista',data:{Línea:line,Descripción:[area,ref,mat,n+' pulg.'].filter(Boolean).join(' · '),Estado:line.includes('/')?'Compartida':/^\d{4}-/.test(line)?'Prevista':'Revisar'}})),spoolRows.map(r=>({kind:'Spool',data:{Línea:r.line_number,ISO:r.isometric_number,Spool:r.spool_number,Estado:r.status}})),window.fcCombine(window.__FLECAP_TRACE_ROWS__||[],window.fcLive).map(t=>({kind:'Junta',data:{Línea:t.__line,ISO:t.__iso,Spool:t.__spool,Junta:t.__joint,Estado:t.__status}})),(state.flecapPipingQuality||[]).map?.(t=>({kind:'Línea',data:{Línea:t.line,Spool:t.spool}}))||[])
+ if(scope==='quality')list=list.concat(plannedLines.map(([area,line,ref,mat,n])=>({kind:'Línea prevista',data:{Línea:line,Descripción:[area,ref,mat].filter(Boolean).join(' · '),Estado:line.includes('/')?'Compartida':/^\d{4}-/.test(line)?'Prevista':'Revisar'}})),spoolRows.map(r=>({kind:'Spool',data:{Línea:r.line_number,ISO:r.isometric_number,Spool:r.spool_number,Estado:r.status}})),window.fcCombine(window.__FLECAP_TRACE_ROWS__||[],window.fcLive).map(t=>({kind:'Junta',data:{Línea:t.__line,ISO:t.__iso,Spool:t.__spool,Junta:t.__joint,Estado:t.__status}})),(state.flecapPipingQuality||[]).map?.(t=>({kind:'Línea',data:{Línea:t.line,Spool:t.spool}}))||[])
  }else if(schemas[view])list=rows.filter(r=>r.kind===view);
  else if(group==='Informes'){
  let start=view==='Parte diario'?day():view==='Últimos 7 días'?day(-6):null;
@@ -668,10 +653,42 @@ async function piping(){
  }catch(e){pipingError='Falta actualizar juntas y spools. Verificá la conexión.'}
 }
 addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='fc-piping'&&e.source===q('#fcBody iframe')?.contentWindow)piping()});
+function setupTracking(){
+ if(id('fcTrackingStyle')||mod()!=='quality')return;
+ const style=document.createElement('style');style.id='fcTrackingStyle';
+ style.textContent=`
+ #flecapTraceability #ftrActivity .ftr-s-kpis>div:nth-child(3),label:has(>input#fwpTotal){display:none!important}
+ @media(min-width:720px){#flecapTraceability #ftrActivity .ftr-s-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+ body:not([data-flecap-module="precom"]) main #pipingQuality.active ~ #flecapTraceability.page{display:block!important;margin-top:14px}
+ #fcPipeExtras iframe{width:100%;height:80vh;border:0}
+ #fcMenu button[data-group="Piping"]{white-space:normal}
+ `;
+ document.head.append(style);
+ const note=q('#flecapTraceability .ftr-s-note');if(note)note.textContent='Avance acumulado de soldadura · SW';
+ const kpis=id('ftrKpis');
+ if(kpis){
+  const clean=()=>{for(const el of kpis.querySelectorAll('small'))if(/previstas/i.test(el.textContent))el.remove()};
+  clean();new MutationObserver(clean).observe(kpis,{childList:true})
+ }
+ const title=q('#flecapTraceability .ftr-head h2');if(title)title.textContent='Trazabilidad de soldadura';
+}
+function openTracking(){
+ const trace=id('flecapTraceabilityBtn'),pipe=id('flecapPipingQualityBtn');
+ if(mod()!=='quality'||!trace||!pipe||trace.disabled||pipe.disabled)throw Error('Seguimiento todavía no está disponible.');
+ trace.click();pipe.click();
+ const section=id('flecapTraceability');
+ if(section&&!id('fcPipeExtras')){
+  const extra=document.createElement('div');extra.id='fcPipeExtras';
+  extra.innerHTML='<iframe loading="lazy" title="Juntas y spools" src="/soldadura-rio-tinto.html?panel=1"></iframe>';
+  section.append(extra);o3Panel(extra,'pipe',o3Local());linePanel(extra)
+ }
+ document.body.classList.remove('flecap-mobile-menu-open');
+}
 function compactMenu(bar){
+ setupTracking();
  const quality=mod()==='quality';
  const closeLink=['Sistemas y cierre','Sistemas y cierre','Preparación de entrega'];
- const links=[['Inicio','Inicio','Resumen'],['Matriz',matrixGroup(),'Matriz'],['Punch List','Punch List','Pendientes'],...(quality?[]:[closeLink]),['Informes','Informes',quality?'Informe ejecutivo':'Informe de avance']];
+ const links=[['Matriz',matrixGroup(),'Matriz'],...(quality?[['Seguimiento y trazabilidad','Piping','Seguimiento y trazabilidad']]:[]),['Punch List','Punch List','Pendientes'],...(quality?[]:[closeLink]),['Informes','Informes',quality?'Informe ejecutivo':'Informe de avance']];
  const link=([label,g,t])=>'<button type="button" data-fc="route" data-group="'+esc(g)+'" data-view="'+esc(t)+'">'+esc(label)+'</button>';
  const tools=[...(access[mod()]==='edit'?[['Actualizar desde Excel',matrixGroup(),'Excel']]:[]),...(quality?[['Documentos','Calidad','Documentos'],closeLink]:[['Informes por fecha','Informes','Parte diario'],['Dossier','Informes','Dossier']]),...(admin()?[['⚙ Administración','Administración','']]:[])];
  bar.innerHTML=link([quality?'⌕ Buscar TAG, línea o documento':'⌕ Buscar TAG o documento','Inicio','Buscar'])+'<nav style="display:grid;gap:4px" aria-label="Secciones">'+links.map(link).join('')+'</nav><details><summary style="padding:12px;cursor:pointer">Herramientas</summary><div style="display:grid">'+tools.map(link).join('')+'</div></details>';
@@ -683,7 +700,7 @@ function compactMenu(bar){
 }
 function inlineTools(){
  punchLinks();
- for(const [section,g,items] of [['control',matrixGroup(),mod()==='quality'?['Juntas y spools','ITR']:['ITR','Nuevo registro']],['punch','Punch List',['Punch']]]){
+ for(const [section,g,items] of [['control',matrixGroup(),mod()==='quality'?['ITR']:['ITR','Nuevo registro']],['punch','Punch List',['Punch']]]){
   const host=id(section);if(!host)continue;
   let box=host.querySelector('.fcInlineActions');
   if(box?.dataset.owner===liveOwner)continue;
@@ -698,15 +715,15 @@ function install(){
  const menu=q('#flecapModernSidebar .fm-menu');
  if(!menu)return;
  if(dlg.open&&(user!==window.PECOM_CURRENT_EMAIL||scope!==mod()||pid!==(localStorage.getItem('flecap_active_project_v1')||'legacy'))){generation++;dirty=false;dlg.close();dlg.replaceChildren()}
- if(!window.PECOM_CURRENT_EMAIL||!sb()){selectedPunch=null;if(compact)document.querySelectorAll('.fcInlineActions').forEach(el=>el.remove());focusTag='';taskIndex.clear();tagIndex.clear();if(id('fcMenu')){id('fcMenu').remove();menu.classList.remove('fcLegacy');window.fcLive=[];window.fcSpools=spoolRows=[];user='';liveOwner='';dlg.close();dlg.replaceChildren()}return}
+ if(!window.PECOM_CURRENT_EMAIL||!sb()){id('fcPipeExtras')?.remove();selectedPunch=null;if(compact)document.querySelectorAll('.fcInlineActions').forEach(el=>el.remove());focusTag='';taskIndex.clear();tagIndex.clear();if(id('fcMenu')){id('fcMenu').remove();menu.classList.remove('fcLegacy');window.fcLive=[];window.fcSpools=spoolRows=[];user='';liveOwner='';dlg.close();dlg.replaceChildren()}return}
  let key=[window.PECOM_CURRENT_EMAIL,window.PECOM_ROLE,mod(),document.body.dataset.flecapModuleAccess].join(':');
- if(id('fcMenu')?.dataset.key===key){if(compact)inlineTools();return}
+ if(id('fcMenu')?.dataset.key===key){if(compact){setupTracking();inlineTools()}return}
  user=window.PECOM_CURRENT_EMAIL;
  let p=state.flecapModulePermissions?.[user.toLowerCase()]||{};
  access=admin()?{quality:'edit',precom:'edit'}:{quality:p.quality||'none',precom:p.precom||'none'};
  access[mod()]=document.body.dataset.flecapModuleAccess||access[mod()];
  if(admin())access[mod()]='edit';else if(window.PECOM_ROLE==='viewer')for(const m of Object.keys(access))if(access[m]==='edit')access[m]='view';
- if(liveOwner!==key){selectedPunch=null;liveOwner=key;window.fcLive=[];window.fcSpools=spoolRows=[];piping()}
+ if(liveOwner!==key){id("fcPipeExtras")?.remove();selectedPunch=null;liveOwner=key;window.fcLive=[];window.fcSpools=spoolRows=[];piping()}
  let bar=id('fcMenu')||document.createElement('div');bar.id='fcMenu';bar.dataset.key=key;
  bar.innerHTML=button('Ficha TAG','quick')+Object.keys(groups).filter(g=>g==='Administración'?admin():g==='Precomisionado'?access.precom!=='none':['Calidad','Piping'].includes(g)?access.quality!=='none':true).map(g=>button(g,'group')).join('');
  bar.onclick=e=>{if(e.target.dataset.fc)(e.target.dataset.fc==='quick'?open('Inicio','Ficha TAG'):open(e.target.textContent)).catch(e=>alert(e.message))};
@@ -871,6 +888,28 @@ body:not([data-flecap-module="precom"]) #control #tagBoard .reg[data-fc-smart]{b
 #control #tagBoard .reg[data-fc-smart]::after{content:attr(data-fc-smart);display:block;font-weight:700;background:var(--sc);color:#081e30;padding:4px 8px;border-radius:6px;margin-top:5px;font-size:12px}
 body[data-flecap-module="precom"] #fcSmartTotals,body[data-flecap-module="precom"] #fcSmartLegend,body[data-flecap-module="precom"] #control #tagBoard .reg[data-fc-smart]::after{display:none!important}`;
 document.head.append(scCss);
+function scCurve(records){
+ const daily=new Map();let missing=0;
+ for(const {data:d} of records){
+  if(!closed(d))continue;
+  const raw=String(d.Cierre||'').trim().split(/[T ]/)[0];
+  const date=/^\d{4}-\d\d-\d\d$/.test(raw)?raw:raw.replace(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/,(_,a,b,y)=>y+'-'+b.padStart(2,'0')+'-'+a.padStart(2,'0'));
+  const t=Date.parse(date+'T00:00:00Z');
+  if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==date){missing++;continue}
+  daily.set(t,(daily.get(t)||0)+1)
+ }
+ const days=[...daily.keys()].sort((a,b)=>a-b),first=days[0],last=days.at(-1);
+ const label=t=>new Date(t).toISOString().slice(0,10).split('-').reverse().join('/');
+ let sum=0,path='',dots='';
+ for(const t of days){
+  sum+=daily.get(t);
+  const x=first===last?260:32+451*(t-first)/(last-first),y=119-94*sum/records.length;
+  path+=(path?' H'+x+' V':'M'+x+' ')+y;
+  dots+='<circle cx="'+x+'" cy="'+y+'" r="3" fill="#52e3ae"><title>'+label(t)+' · '+daily.get(t)+' cierres · '+sum+' acumulados</title></circle>'
+ }
+ const graph=days.length?'<svg role="img" aria-label="ITR cerrados acumulados por fecha" viewBox="0 0 520 150" style="display:block;width:100%;max-height:205px;margin:auto;font:14px system-ui;fill:#cfdeea"><path stroke="#426074" d="M32 119H483"/><text x="24" y="123" text-anchor="end">0</text><path stroke="#52e3ae" stroke-width="3" fill="none" d="'+path+'"/>'+dots+'<text x="32" y="142">'+label(first)+'</text>'+(first===last?'':'<text x="483" y="142" text-anchor="end">'+label(last)+'</text>')+'<text x="'+(first===last?260:483)+'" y="'+(110-94*sum/records.length)+'" text-anchor="middle">'+(100*sum/records.length).toFixed(2).replace('.',',')+'%</text></svg>':'<p>Sin cierres con fecha para graficar.</p>';
+ return '<div id="fcCurve" style="grid-column:1/-1;--sc:#52e3ae;min-width:0"><strong>Avance acumulado de registros · Smart</strong> · '+sum+' de '+records.length+' ITR con cierre fechado'+graph+(missing?'<small>'+missing+' sin fecha válida de cierre. Se cuentan en el total de cerrados y quedan fuera de la curva.</small>':'')+'</div>'
+}
 function scSummary(records){
  const byId=new Map(),counts=Object.fromEntries(Object.keys(scLabels).map(k=>[k,0]));
  for(const {data:d} of records){
@@ -890,7 +929,7 @@ function scSummary(records){
  });
  const ring=segments.length>1?'conic-gradient('+segments.join(',')+')':segments[0]?.split(' ')[0]||'#617489';
  const legend='<div class="scRing" style="--segments:'+ring+'"><strong>'+fmt(total)+'</strong><span>Total ITR</span></div><div class="scKeys">'+keys.map(k=>'<p style="--sc:'+scLabels[k][2]+'">'+scLabels[k][0]+'<b>'+fmt(counts[k])+' · '+pct(counts[k])+'</b></p>').join('')+'</div>';
- return {byId,cards,legend}
+ return {byId,cards:cards+scCurve(records),legend}
 }
 function scPlace(anchor,name,html){
  let box=id(name);
@@ -964,7 +1003,7 @@ setInterval(scSync,1400);
   let box=id('fcMatrixLines');
   if(!board||!permitted()||owner!==user){box?.remove();return}
   const disc=id('filterDisc')?.value,term=keyOf(searchTag.value);
-  if((disc&&disc!=='Piping')||filterSys.value||filterSub.value||['PENDING','DONE','OBS'].includes(quick)){
+  if((!disc&&!term)||(disc&&disc!=='Piping')||filterSys.value||filterSub.value||['PENDING','DONE','OBS'].includes(quick)){
    box?.remove();return
   }
   if(lastTags!==state.tags||lastCount!==state.tags.length){
