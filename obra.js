@@ -859,6 +859,13 @@ body:not([data-flecap-module="precom"]) #control .reg[data-fc-smart] .state{disp
 #fcSmartTotals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:8px;margin:10px 0}
 #fcSmartTotals>div{background:#10293d;border-radius:10px;border-left:4px solid var(--sc);padding:12px;color:#e6eef6;font-size:13px}
 #fcSmartTotals b{display:block;font-size:23px;color:var(--sc);margin:4px 0}
+body:not([data-flecap-module="precom"]) #modernTitle #fcSmartLegend ~ .fxd-state-metrics{display:none!important}
+#fcSmartLegend{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px 18px;padding:8px 0}
+#fcSmartLegend .scRing{position:relative;flex:0 0 136px;height:136px;display:grid;place-content:center;text-align:center;font-size:12px}
+#fcSmartLegend .scRing::before{content:"";position:absolute;inset:0;border-radius:50%;background:var(--segments);mask:radial-gradient(circle closest-side,transparent 70%,black 71%)}
+#fcSmartLegend .scRing strong{font-size:22px;line-height:1.3;font-variant-numeric:tabular-nums;color:inherit}
+#fcSmartLegend .scKeys{flex:1 1 222px;min-width:0;font-size:13px}
+#fcSmartLegend .scKeys b{white-space:nowrap;font-variant-numeric:tabular-nums}
 #fcSmartLegend p{display:flex;justify-content:space-between;gap:6px;margin:8px 0;border-left:4px solid var(--sc);padding-left:8px}
 body:not([data-flecap-module="precom"]) #control #tagBoard .reg[data-fc-smart]{border:2px solid var(--sc)!important;background:color-mix(in srgb,var(--sc) 12%,#102438)!important;color:#eef6ff!important}
 #control #tagBoard .reg[data-fc-smart]::after{content:attr(data-fc-smart);display:block;font-weight:700;background:var(--sc);color:#081e30;padding:4px 8px;border-radius:6px;margin-top:5px;font-size:12px}
@@ -875,7 +882,14 @@ function scSummary(records){
  const keys=Object.keys(counts).filter(k=>counts[k]||['created','started','closed','rejected'].includes(k));
  const cards='<div style="--sc:#75caff">Avance de Calidad<b>'+pct(counts.closed)+'</b>'+fmt(counts.closed)+' de '+fmt(total)+' ITR</div>'+
  keys.map(k=>'<div style="--sc:'+scLabels[k][2]+'">'+scLabels[k][0]+'<b>'+fmt(counts[k])+'</b>'+pct(counts[k])+'</div>').join('');
- const legend=keys.map(k=>'<p style="--sc:'+scLabels[k][2]+'">'+scLabels[k][0]+'<b>'+fmt(counts[k])+' · '+pct(counts[k])+'</b></p>').join('');
+ let cumulative=0;
+ const segments=keys.filter(k=>counts[k]).map(k=>{
+  const start=100*cumulative/total;
+  cumulative+=counts[k];
+  return scLabels[k][2]+' '+start+'% '+100*cumulative/total+'%'
+ });
+ const ring=segments.length>1?'conic-gradient('+segments.join(',')+')':segments[0]?.split(' ')[0]||'#617489';
+ const legend='<div class="scRing" style="--segments:'+ring+'"><strong>'+fmt(total)+'</strong><span>Total ITR</span></div><div class="scKeys">'+keys.map(k=>'<p style="--sc:'+scLabels[k][2]+'">'+scLabels[k][0]+'<b>'+fmt(counts[k])+' · '+pct(counts[k])+'</b></p>').join('')+'</div>';
  return {byId,cards,legend}
 }
 function scPlace(anchor,name,html){
