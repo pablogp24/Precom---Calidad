@@ -155,6 +155,7 @@ async function open(g,t){
  if(seq!==generation)return;
  guard();
  plannedLines=lines;sharedRC=cut;
+ if(needSC)refreshSmartMatrix(sc);
  rows=smart?base.filter(r=>r.kind!=='ITR'):base;
  for(const r of sc){
   r.data.Resultado=closed(r.data)?'Realizado':'Pendiente';
@@ -798,6 +799,7 @@ async function scan(){
  }finally{stream.getTracks().forEach(t=>t.stop());video.remove();stop.remove()}
 }
 
+let refreshSmartMatrix=()=>{};
 const smartQuality=()=>pid==='rio-tinto-cm6003'&&mod()==='quality';
 if(pid==='rio-tinto-cm6003'){
  const originalApplicable=applicableMasters,originalInst=inst;
@@ -840,6 +842,100 @@ if(pid==='rio-tinto-cm6003'){
  let owner='',source=[],lines=[],lastTags=null,lastCount=-1,next=0,serial=0,limit=5,previous='',failed=false;
  const permitted=()=>smartQuality()&&user&&user===window.PECOM_CURRENT_EMAIL&&['view','edit'].includes(access.quality)&&sb();
  const style=document.createElement('style');style.textContent='#fcMatrixLines[data-results] + #tagBoard > .empty{display:none!important}';document.head.append(style);
+ 
+// Estados de la matriz de Calidad. El avance se calcula solo con Closed.
+const scLabels={
+ created:['Pendientes','Pendiente','#aab7c6'],started:['Iniciados','Iniciado','#facc15'],
+ closed:['Cerrados','Cerrado','#4ade80'],rejected:['Rechazados','Rechazado','#f87171'],
+ submitted:['Presentados','Presentado','#60baff'],completed:['Completados sin cierre','Completado sin cierre','#5ed9de'],
+ unknown:['Sin verificar','Sin verificar','#d2a9ff']
+};
+let scOwner='',scEpoch=0,scNext=0,scSnapshot=null,scFailed=false;
+const scCss=document.createElement('style');
+scCss.textContent=`
+body:not([data-flecap-module="precom"]) #modernTitle #fcSmartTotals + #modernKpis,
+body:not([data-flecap-module="precom"]) #modernTitle #fcSmartLegend + .fxd-state,
+body:not([data-flecap-module="precom"]) #control .reg[data-fc-smart] .state{display:none!important}
+#fcSmartTotals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:8px;margin:10px 0}
+#fcSmartTotals>div{background:#10293d;border-radius:10px;border-left:4px solid var(--sc);padding:12px;color:#e6eef6;font-size:13px}
+#fcSmartTotals b{display:block;font-size:23px;color:var(--sc);margin:4px 0}
+#fcSmartLegend p{display:flex;justify-content:space-between;gap:6px;margin:8px 0;border-left:4px solid var(--sc);padding-left:8px}
+body:not([data-flecap-module="precom"]) #control #tagBoard .reg[data-fc-smart]{border:2px solid var(--sc)!important;background:color-mix(in srgb,var(--sc) 12%,#102438)!important;color:#eef6ff!important}
+#control #tagBoard .reg[data-fc-smart]::after{content:attr(data-fc-smart);display:block;font-weight:700;background:var(--sc);color:#081e30;padding:4px 8px;border-radius:6px;margin-top:5px;font-size:12px}
+body[data-flecap-module="precom"] #fcSmartTotals,body[data-flecap-module="precom"] #fcSmartLegend,body[data-flecap-module="precom"] #control #tagBoard .reg[data-fc-smart]::after{display:none!important}`;
+document.head.append(scCss);
+function scSummary(records){
+ const byId=new Map(),counts=Object.fromEntries(Object.keys(scLabels).map(k=>[k,0]));
+ for(const {data:d} of records){
+  const task=String(d['Task ID']??'').trim(),raw=keyOf(d['Estado SC']),key=Object.hasOwn(scLabels,raw)?raw:'unknown';
+  if(!task||byId.has(task))throw Error('Task ID faltante o repetido');
+  byId.set(task,{tag:keyOf(d.TAG),key});counts[key]++
+ }
+ const total=records.length,fmt=n=>n.toLocaleString('es-AR'),pct=n=>total?(100*n/total).toFixed(2).replace('.',',')+' %':'—';
+ const keys=Object.keys(counts).filter(k=>counts[k]||['created','started','closed','rejected'].includes(k));
+ const cards='<div style="--sc:#75caff">Avance de Calidad<b>'+pct(counts.closed)+'</b>'+fmt(counts.closed)+' de '+fmt(total)+' ITR</div>'+
+ keys.map(k=>'<div style="--sc:'+scLabels[k][2]+'">'+scLabels[k][0]+'<b>'+fmt(counts[k])+'</b>'+pct(counts[k])+'</div>').join('');
+ const legend=keys.map(k=>'<p style="--sc:'+scLabels[k][2]+'">'+scLabels[k][0]+'<b>'+fmt(counts[k])+' · '+pct(counts[k])+'</b></p>').join('');
+ return {byId,cards,legend}
+}
+function scPlace(anchor,name,html){
+ let box=id(name);
+ if(!anchor||!html){box?.remove();return}
+ if(!box){box=document.createElement('div');box.id=name}
+ if(anchor.previousElementSibling!==box)anchor.before(box);
+ if(box._html!==html){box.innerHTML=html;box._html=html}
+}
+function scPaint(){
+ const snap=permitted()&&scOwner===user?scSnapshot:null;
+ const warning=scFailed&&snap?'<small>No se pudo actualizar. Se muestra la última consulta.</small>':'';
+ scPlace(id('modernKpis'),'fcSmartTotals',snap?snap.cards+warning:'');
+ scPlace(q('#modernTitle .fxd-state'),'fcSmartLegend',snap?snap.legend:'');
+ const tags=new Map((state.tags||[]).map(t=>[t.tag,t]));
+ for(const el of document.querySelectorAll('#tagBoard [data-record]')){
+  const [tag,model]=el.dataset.record.split('|||'),task=tags.get(tag)?.scIds?.[model];
+  if(!snap||!task){if(el.hasAttribute('data-fc-smart')){delete el.dataset.fcSmart;el.style.removeProperty('--sc')}continue}
+  const item=snap.byId.get(String(task).trim()),label=scLabels[item?.tag===keyOf(tag)?item.key:'unknown'];
+  if(el.dataset.fcSmart!==label[1]){el.dataset.fcSmart=label[1];el.style.setProperty('--sc',label[2])}
+ }
+}
+function scAccept(records){
+ scSnapshot=scSummary(records);scFailed=false;scNext=Date.now()+120000;scEpoch++;scPaint()
+}
+async function scSync(){
+ if(!permitted()||scOwner!==user){
+  if(scOwner){scSnapshot=null;scEpoch++;scOwner='';scNext=0;scPaint()}
+  if(!permitted())return;
+  scOwner=user
+ }
+ if(!id('modernTitle')?.getClientRects().length&&!id('tagBoard')?.getClientRects().length)return;
+ if(scSnapshot&&!id('fcSmartTotals')&&id('modernKpis'))scPaint();
+ if(Date.now()<scNext)return;
+ const token=++scEpoch,records=[];scNext=Infinity;
+ try{
+  for(;;){
+   const {data,error}=await sb().from('fc_sc_tasks').select('data').eq('project_id',pid).eq('module','quality').order('id').range(records.length,records.length+999);
+   if(token!==scEpoch)return;
+   if(!permitted()||user!==scOwner){scNext=0;return}
+   if(error)throw error;
+   if(!data.length)break;
+   records.push(...data)
+  }
+  if(!records.length)throw Error('Sin tareas de Smart');
+  scAccept(records)
+ }catch(e){if(token===scEpoch){scFailed=true;scNext=Date.now()+15000;scPaint();console.warn('Matriz Smart',e.message)}}
+}
+const scBoard=id('control');
+if(scBoard)new MutationObserver(changes=>{
+ if(!scSnapshot)return;
+ if(changes.some(c=>Array.from(c.addedNodes).some(n=>n.nodeType===1&&(n.matches('#modernKpis,.fxd-state,[data-record]')||n.querySelector('#modernKpis,.fxd-state,[data-record]')))))scPaint()
+}).observe(scBoard,{childList:true,subtree:true});
+refreshSmartMatrix=records=>{
+ if(!permitted()||!records.length)return;
+ scOwner=user;
+ try{scAccept(records)}catch(e){scNext=0;console.warn(e.message)}
+};
+setInterval(scSync,1400);
+
  const originalFilters=populateFilters;
  populateFilters=function(){
   const f=id('filterDisc'),keep=f?.value==='Piping';
