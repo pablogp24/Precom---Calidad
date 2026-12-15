@@ -683,14 +683,14 @@ function compactMenu(bar){
 }
 function inlineTools(){
  punchLinks();
- for(const [section,g,items] of [['control',matrixGroup(),mod()==='quality'?['Juntas y spools','ITR','Campo']:['ITR','Nuevo registro']],['punch','Punch List',['Punch']]]){
+ for(const [section,g,items] of [['control',matrixGroup(),mod()==='quality'?['Juntas y spools','ITR']:['ITR','Nuevo registro']],['punch','Punch List',['Punch']]]){
   const host=id(section);if(!host)continue;
   let box=host.querySelector('.fcInlineActions');
   if(box?.dataset.owner===liveOwner)continue;
   if(!box){box=document.createElement('div');box.className='fcInlineActions';host.prepend(box)}
   box.dataset.owner=liveOwner;
   box.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:8px 0';
-  box.innerHTML=items.filter(t=>t!=='Nuevo registro'||access[mod()]==='edit').map(t=>'<button class="btn" type="button" data-fc="'+esc(t)+'">'+esc((t==='Nuevo registro'?'':'Ver ')+(({'Juntas y spools':'Piping',Campo:'actividades por TAG',Punch:'evidencias de punch'})[t]||t))+'</button>').join('');
+  box.innerHTML=items.filter(t=>t!=='Nuevo registro'||access[mod()]==='edit').map(t=>'<button class="btn" type="button" data-fc="'+esc(t)+'">'+esc((t==='Nuevo registro'?'':'Ver ')+(({'Juntas y spools':'Piping',Punch:'evidencias de punch'})[t]||t))+'</button>').join('');
   box.onclick=e=>{if(e.target.dataset.fc==='Punch')selectedPunch=null;if(e.target.dataset.fc==='ITR')filters[pid+mod()+'ITR']='';if(e.target.dataset.fc)open(e.target.dataset.fc==='Juntas y spools'?'Piping':g,e.target.dataset.fc).catch(e=>alert(e.message))}
  }
 }
