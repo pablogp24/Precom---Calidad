@@ -6,9 +6,9 @@
    sirviendo con red primero y `cache:'no-store'`, de modo que con conexión
    nunca se entrega una versión anterior; el bump refresca de inmediato la
    copia precacheada que se usa sólo cuando no hay red. */
-const CACHE = 'flecap-matriz-unica-20261215-r14';
+const CACHE = 'flecap-matriz-unica-20261217-r15';
 const STATIC = [
-  './piping.js?v=21', './obra.js?v=27', './obra.css?v=24', './soldadura-rio-tinto.html', './rio-tinto-cm6003.html',
+  './piping.js?v=21', './obra.js?v=28', './obra.css?v=24', './soldadura-rio-tinto.html', './rio-tinto-cm6003.html',
   './manifest.webmanifest',
   './portal-nuevo.html',
   './online-config.js',
@@ -60,8 +60,8 @@ self.addEventListener('fetch', event => {
     return;
   }
   // Compatibilidad con el HTML que todavía solicita el panel anterior.
-  if(url.origin===location.origin && url.pathname==='/obra.js' && ['24','25','26'].includes(url.searchParams.get('v'))){
-    const current=new URL('/obra.js?v=27',location.origin).href;
+  if(url.origin===location.origin && url.pathname==='/obra.js' && ['24','25','26','27'].includes(url.searchParams.get('v'))){
+    const current=new URL('/obra.js?v=28',location.origin).href;
     event.respondWith(fetch(current,{cache:'no-store'}).then(r=>{
       if(!r.ok)throw Error('Panel no disponible');
       return r;
