@@ -14,7 +14,7 @@ const schemas={
 for(const s of Object.values(schemas))Object.assign(s,{Responsable:0,Vencimiento:'date',Observaciones:0});
 const groups={
  Inicio:['Resumen','Ficha TAG','Buscar','Indicadores'],
- Calidad:['Matriz',...(pid==='rio-tinto-cm6003'?['Avance RC']:[]),'Campo','ITR','Documentos','Nuevo registro','Excel'],
+ Calidad:['Matriz','Campo','ITR','Documentos','Nuevo registro','Excel'],
  Piping:['Seguimiento','Trazabilidad'],
  Precomisionado:['Matriz','ITR','Nuevo registro','Excel'],
  'Punch List':['Pendientes','Punch'],
@@ -77,7 +77,7 @@ function precomSummary(tags){
  Array.from(subs,([sub,list])=>'<div style="padding:8px 12px;overflow-wrap:anywhere">'+esc(sub)+' · '+counts(list)+'</div>').join('')+'</details>').join('')||'<p>Sin TAG de Precomisionado cargados.</p>');
 }
 function compactHeader(){
- const sets={Inicio:['Buscar','Indicadores'],Calidad:['Matriz','Avance RC','ITR','Campo'],Precomisionado:['Matriz','ITR'],Informes:['Parte diario',smartQuality()?'Informe ejecutivo':'Informe de avance','Dossier']};
+ const sets={Inicio:['Buscar','Indicadores'],Calidad:['Matriz','ITR','Campo'],Precomisionado:['Matriz','ITR'],Informes:['Parte diario',smartQuality()?'Informe ejecutivo':'Informe de avance','Dossier']};
  const tabs=sets[group]||groups[group];
  const label=({'Parte diario':'Informes por fecha',Resumen:'Inicio',Campo:'Actividades por TAG'})[view]||titles[view]||view;
  dlg.innerHTML='<div class="fcHead"><div><small>CM6003 · '+matrixGroup()+'</small><h2>'+esc(label)+'</h2></div>'+button('Cerrar','close')+'</div><div class="fcBar">'+shortcuts(group,tabs.filter(t=>t!==view))+'</div><div role="status" id="fcStatus"></div><div id="fcBody"></div>';
@@ -128,18 +128,18 @@ async function open(g,t){
  try{
  guard();
  const smart=smartQuality();
- const onlySC=smart&&['Informe ejecutivo','Avance RC','ITR'].includes(view);
+ const onlySC=smart&&['Informe ejecutivo','ITR'].includes(view);
  const needSC=smart&&!['Respaldo','Documentos','Punch'].includes(view);
  const kind=Object.hasOwn(schemas,view)?view:null;
  const [base,sc,lines,cut]=await Promise.all([
   onlySC?[]:readAll('fc_obra',false,kind),
   needSC?readAll('fc_sc_tasks'):[],
   smart&&view==='Buscar'?getLines():[],
-  smart&&['Avance RC','Resumen','ITR','Informe ejecutivo'].includes(view)?latestCut():null
+  smart&&view==='ITR'?loadTagPackages():null
  ]);
  if(seq!==generation)return;
  guard();
- plannedLines=lines;sharedRC=cut;
+ plannedLines=lines;tagPackages=cut||new Map();
  if(needSC)refreshSmartMatrix(sc);
  rows=smart?base.filter(r=>r.kind!=='ITR'):base;
  for(const r of sc){
@@ -164,25 +164,18 @@ function alertOf(d){
 const o3Master=[["CWP-2101-AAR-RSD-001","Issued","Train 1 - Lithium Adsorption Building & Filtration Building","0","2101","AAR"],["CWP-2101-MME-EQU-001","Issued","Equipment  - Inside building","0","2101","MME"],["CWP-2101-MME-EQU-002","Issued","Equipment  - Outside building- includes prefab tanks","0","2101","MME"],["CWP-2101-MME-HVC-001","Issued","HVAC (Duct work, air handling units, and other HVAC equipment)","0","2101","MME"],["CWP-2101-MME-MIN-001","Issued","Module interconnection inside building - Piping","0","2101","MME"],["CWP-2101-MME-MIN-002","Issued","Pipe Rack (4252) to Module (2101) Interconnect","0","2101","MME"],["CWP-2101-MME-MSE-001","Issued","Module setting inside building (Eurodia Skids/Pipe Racks)","0","2101","MME"],["CWP-2101-PPI-AGP-001","Issued","A/G Pipe - Outside Building","0","2101","PPI"],["CWP-2101-PPI-AGP-003","Ready For Review","A/G Pipe (FW Elements)","0","2101","PPI"],["CWP-2101-PPI-AGP-004","Issued","A/G pipe - Insulation","0","2101","PPI"],["CWP-2101-PPI-AGP-005","Issued","Pipe Rack Interconnect Piping","0","2101","PPI"],["CWP-2101-PPI-AGP-006","Issued","Pipe Rack Interconnect Piping Insulation","0","2101","PPI"],["CWP-2101-SSS-STR-001","Issued","Steel Structure - outside building - Minor Steel / Ferigutti Platform","0","2101","SSS"],["CWP-2101-SSS-STR-002","Issued","Steel Structure - Adsorption Building and Filtration Building Erection & Installation","0","2101","SSS"],["CWP-2102-SSS-MCO-001","Initialized","Module carryover work inside building (Steel)","","2102","SSS"],["CWP-2102-AAR-RSD-001","Approved","Train 2 - Filtration & Lithium Adsorption Building - Roofing, Siding and Doors Installation","0","2102","AAR"],["CWP-2102-MME-EQU-001","Initialized","Equipment  - Inside building","","2102","MME"],["CWP-2102-MME-EQU-002","Initialized","Equipment  - Outside building- includes prefab tanks","","2102","MME"],["CWP-2102-MME-HVC-001","Initialized","HVAC (Duct work, air handling units, and other HVAC equipment)","","2102","MME"],["CWP-2102-MME-MIN-001","Initialized","Module interconnection inside building - Piping","","2102","MME"],["CWP-2102-MME-MIN-002","Initialized","Pipe Rack (4256) to Module (2102) Interconnect","","2102","MME"],["CWP-2102-MME-MSE-001","Approved","Module setting inside building (Eurodia Skids/Pipe Racks)","0","2102","MME"],["CWP-2102-PPI-AGP-001","Initialized","A/G Pipe - Outside Building","","2102","PPI"],["CWP-2102-PPI-AGP-004","Initialized","A/G pipe - Insulation","","2102","PPI"],["CWP-2102-PPI-AGP-002","Initialized","Pipe Rack Interconnect Piping","","2102","PPI"],["CWP-2102-PPI-AGP-003","Initialized","Pipe Rack Interconnect Piping Insulation","","2102","PPI"],["CWP-2102-PPI-AGP-005","Initialized","A/G Pipe (FW Elements)","","2102","PPI"],["CWP-2102-PPI-UGP-001","Initialized","U/G Pipe  -Process system (Brine & Water)","","2102","PPI"],["CWP-2102-SSS-STR-001","Initialized","Steel Structure - outside building - Minor Steel / Ferigutti Platform","","2102","SSS"],["CWP-2102-SSS-STR-002","Issued","Steel Structure - Adsorption Building and Filtration Building Erection & Installation - Train 2","0","2102","SSS"],["CWP-2201-AAR-RSD-001","Issued","Membrane Building Train 1 - Roofing, Siding and Doors Installation","0","2201","AAR"],["CWP-2201-MME-EQU-001","Issued","Equipment  - inside building","0","2201","MME"],["CWP-2201-MME-EQU-002","Issued","Equipment  - outside building, including tanks","0","2201","MME"],["CWP-2201-MME-EQU-003","Issued","Equipment - Compressor Area Including Tanks","0","2201","MME"],["CWP-2201-MME-HVC-001","Approved","HVAC (Duct work, air handling units, and other HVAC equipment)","0","2201","MME"],["CWP-2201-MME-MIN-001","Issued","Module interconnection inside building - Piping","0","2201","MME"],["CWP-2201-MME-MSE-001","Issued","Module setting inside building - Skids / Pipe Rack","","2201","MME"],["CWP-2201-PPI-AGP-001","Issued","AG Piping - Compressor Area","0","2201","PPI"],["CWP-2201-PPI-AGP-002","Issued","A/G Piping - Inside Building","0","2201","PPI"],["CWP-2201-PPI-AGP-003","Ready For Review","A/G Pipe  (FW Elements) Outside Building Including Hydrants","","2201","PPI"],["CWP-2201-PPI-AGP-004","Ready For Review","A/G pipe - Insulation (Including Pipe Rack Interconnects)","","2201","PPI"],["CWP-2201-SSS-STR-001","Ready For Review","Steel Structure - outside building - Minor Steel / Ferigutti Platform","","2201","SSS"],["CWP-2201-SSS-STR-002","Issued","Steel Structure - Membranes HPRO Building Erection & Installation Train 1","0","2201","SSS"],["CWP-2202-AAR-RSD-001","Approved","Membrane Building Train 2 - Roofing, Siding and Doors Installation","0","2202","AAR"],["CWP-2202-MME-EQU-001","Initialized","Equipment  - inside building","","2202","MME"],["CWP-2202-MME-EQU-002","Issued","Equipment  - outside building, includes tanks","0","2202","MME"],["CWP-2202-MME-EQU-003","Initialized","Equipment - Compressor Area Including Tanks","","2202","MME"],["CWP-2202-MME-HVC-001","Initialized","HVAC (Duct work, air handling units, and other HVAC equipment)","","2202","MME"],["CWP-2202-MME-MIN-001","Initialized","Module interconnection inside building - Piping","","2202","MME"],["CWP-2202-MME-MSE-001","Initialized","Module setting inside building - Skids / Pipe Rack","","2202","MME"],["CWP-2202-PPI-AGP-001","Initialized","AG Piping - Compressor Area","","2202","PPI"],["CWP-2202-PPI-AGP-002","Initialized","A/G Piping inside the building","","2202","PPI"],["CWP-2202-PPI-AGP-003","Initialized","A/G Pipe  (FW Elements) Outside Building Including Hydrants","","2202","PPI"],["CWP-2202-PPI-AGP-004","Initialized","A/G pipe - Insulation (Including Pipe Rack Interconnects)","","2202","PPI"],["CWP-2202-SSS-STR-001","Initialized","Steel Structure - outside building - Minor Steel / Ferigutti Platform","","2202","SSS"],["CWP-2202-SSS-STR-002","Issued","Steel Structure - Membranes HPRO Building Erection & Installation Train 2","0","2202","SSS"],["CWP-2301-MME-EQC-001","Ready For Review","Critical Equipment /Assembly","0","2301","MME"],["CWP-2301-MME-EQU-001","Initialized","Equipment  - Includes Pumps, Air receiver and Tanks","","2301","MME"],["CWP-2301-PPI-AGP-001","Ready For Review","A/G Pipe","0","2301","PPI"],["CWP-2301-SSS-MSE-001","Initialized","Misc Steel","","2301","SSS"],["CWP-2302-MME-EQC-001","Initialized","Critical Equipment /Assembly","","2302","MME"],["CWP-2302-MME-EQU-001","Initialized","Equipment  - Includes Pumps, Air receiver and Tanks","","2302","MME"],["CWP-2302-PPI-AGP-001","Initialized","A/G Pipe","","2302","PPI"],["CWP-2302-PPI-AGP-002","Initialized","A/G pipe - Insulation","","2302","PPI"],["CWP-2302-SSS-MSE-001","Initialized","Misc Steel","","2302","SSS"],["CWP-2401-AAR-RSD-001","Approved","Brine Softening Building Train 1 - Roofing, Siding and Doors Installation","0","2401","AAR"],["CWP-2401-MME-EQS-001","Ready For Review","Brine Softening Vendor Equipment","","2401","MME"],["CWP-2401-MME-EQU-002","Initialized","Miscellaneous Equipment","","2401","MME"],["CWP-2401-MME-HVC-001","Initialized","HVAC (Duct work, air handling units, and other HVAC equipment)","","2401","MME"],["CWP-2401-PPI-AGP-001","In Development","A/G Pipe - Inside Building","","2401","PPI"],["CWP-2401-PPI-AGP-002","In Development","Pipe insulation","","2401","PPI"],["CWP-2401-PPI-AGP-003","In Development","A/G Pipe (FW Elements)","","2401","PPI"],["CWP-2401-SSS-MSE-001","Ready For Review","Misc Steel","","2401","SSS"],["CWP-2401-SSS-STR-001","Initialized","Steel Structure - Building","","2401","SSS"],["CWP-2402-AAR-RSD-001","Approved","Building Roofing and Siding Installation - Brine Softening Building Train 2","0","2402","AAR"],["CWP-2402-MME-EQS-001","Initialized","Brine Softening Vendor Equipment","","2402","MME"],["CWP-2402-MME-EQU-002","Initialized","Miscellaneous Equipment","","2402","MME"],["CWP-2402-MME-HVC-001","Initialized","HVAC (Duct work, air handling units, and other HVAC equipment)","","2402","MME"],["CWP-2402-PPI-AGP-001","Initialized","A/G Pipe","","2402","PPI"],["CWP-2402-PPI-AGP-002","Initialized","Pipe insulation","","2402","PPI"],["CWP-2402-PPI-AGP-003","Initialized","A/G Pipe (FW Elements)","","2402","PPI"],["CWP-2402-SSS-MSE-001","Initialized","Misc Steel","","2402","SSS"],["CWP-2402-SSS-STR-001","Initialized","Steel Structure - Building","","2402","SSS"],["CWP-2601-MME-EQU-001","Approved","Equipment - Modules","0","2601","MME"],["CWP-2601-MME-EQU-002","Ready For Review","Equipment - Refining Building","0","2601","MME"],["CWP-2601-PPI-AGP-001","Ready For Review","A/G Piping - Outside Building","","2601","PPI"],["CWP-2601-PPI-AGP-002","In Development","A/G Piping - Inside Building","","2601","PPI"],["CWP-2601-PPI-AGP-003","In Development","A/G Pipe  (FW Elements) Outside Building Includes Hydrants","","2601","PPI"],["CWP-2601-PPI-AGP-004","In Development","A/G pipe - Insulation","","2601","PPI"],["CWP-2601-SSS-MSE-001","Ready For Review","Misc Steel  outside building","0","2601","SSS"],["CWP-2601-SSS-STR-001","In Development","Steel Structure - outside of Building","","2601","SSS"],["CWP-2601-SSS-STR-002","Initialized","Steel Structure - Building","","2601","SSS"],["CWP-2602-MME-EQU-001","Initialized","Equipment - Modules","","2602","MME"],["CWP-2602-MME-EQU-002","Initialized","Equipment - Refining Building","","2602","MME"],["CWP-2602-PPI-AGP-001","Initialized","AG Piping - Compressor Area","","2602","PPI"],["CWP-2602-PPI-AGP-002","Initialized","A/G Piping - Inside Building","","2602","PPI"],["CWP-2602-PPI-AGP-003","Initialized","A/G Pipe  (FW Elements) Outside Building Including Hydrants","","2602","PPI"],["CWP-2602-PPI-AGP-004","In Development","A/G pipe - Insulation","","2602","PPI"],["CWP-2602-SSS-MSE-001","Initialized","Misc Steel  outside building","","2602","SSS"],["CWP-2602-SSS-STR-001","Initialized","Steel Structure - outside of Building","","2602","SSS"],["CWP-2602-SSS-STR-002","Initialized","Steel Structure - Building","","2602","SSS"],["CWP-2701-AAR-RSD-001","Initialized","Building Roofing and Siding","","2701","AAR"],["CWP-2701-MME-EQU-001","Initialized","Equipment  -bottom \"half\"","","2701","MME"],["CWP-2701-MME-HVC-001","Initialized","HVAC (Duct work, air handling units, and other HVAC equipment)","","2701","MME"],["CWP-2701-PPI-AGP-001","Initialized","A/G Pipe","","2701","PPI"],["CWP-2701-SSS-MSE-001","Initialized","Misc Steel","","2701","SSS"],["CWP-2701-SSS-STR-001","Initialized","Steel Structure drying & micronizing bottom \"half\"","","2701","SSS"],["CWP-2701-SSS-STR-003","Ready For Review","Steel structure- storage area","","2701","SSS"],["CWP-2702-AAR-RSD-001","Initialized","Building Roofing and Siding","","2702","AAR"],["CWP-2702-MME-EQU-001","Initialized","Equipment  -bottom \"half\"","","2702","MME"],["CWP-2702-MME-HVC-001","Initialized","HVAC (Duct work, air handling units, and other HVAC equipment)","","2702","MME"],["CWP-2702-PPI-AGP-001","Initialized","A/G Pipe","","2702","PPI"],["CWP-2702-PPI-FPS-003","Initialized","Fire Protection Services","","2702","PPI"],["CWP-2702-SSS-MSE-001","Initialized","Misc Steel","","2702","SSS"],["CWP-2702-SSS-STR-001","Initialized","Steel Structure drying & micronizing bottom \"half\"","","2702","SSS"],["CWP-2702-SSS-STR-003","Initialized","Steel structure- storage area","","2702","SSS"],["CWP-2801-AAR-RSD-001","Initialized","Building Roofing and Siding","","2801","AAR"],["CWP-2801-MME-EQU-001","Initialized","Equipment  outside building","","2801","MME"],["CWP-2801-MME-EQU-002","Initialized","Truck Weigh Station","","2801","MME"],["CWP-2801-MME-EQU-003","Initialized","Equipment - inside building","","2801","MME"],["CWP-2801-PPI-AGP-001","Initialized","A/G Pipe","","2801","PPI"],["CWP-2801-PPI-AGP-003","Initialized","A/G Pipe (FW Elements)","","2801","PPI"],["CWP-2801-SSS-MSE-001","Ready For Review","Misc Steel","","2801","SSS"],["CWP-2801-SSS-STR-001","Ready For Review","Steel Structure - Building","","2801","SSS"],["CWP-2871-AAR-RSD-001","Initialized","Building Roofing and Siding","","2871","AAR"],["CWP-2871-MME-EQU-001","Initialized","Soda Ash Container Unloading - Vendor","","2871","MME"],["CWP-2871-MME-EQU-002","Initialized","Soda Ash Handling Equipment - Vendor","","2871","MME"],["CWP-2871-MME-EQU-003","Initialized","Miscellaneous Equipment","","2871","MME"],["CWP-2871-MME-HVC-001","Initialized","HVAC (Duct work, air handling units, and other HVAC equipment)","","2871","MME"],["CWP-2871-PPI-AGP-001","In Development","A/G Pipe","","2871","PPI"],["CWP-2871-PPI-AGP-002","In Development","A/G pipe - Insulation","","2871","PPI"],["CWP-2871-PPI-AGP-003","In Development","A/G Pipe (FW Elements)","","2871","PPI"],["CWP-2871-SSS-STR-001","Initialized","Steel Structure  -Building","","2871","SSS"],["CWP-2871-SSS-STR-002","Initialized","Steel Structure - Tanks area","","2871","SSS"],["CWP-2872-MME-EQU-001","Initialized","Equipment - Rotating Equipment","","2872","MME"],["CWP-2872-MME-EQU-002","Initialized","Equipment tank area","","2872","MME"],["CWP-2872-MME-EQU-003","Initialized","Equipment /Assembly inside building","","2872","MME"],["CWP-2872-PPI-AGP-001","Initialized","A/G Pipe","","2872","PPI"],["CWP-2875-MME-EQU-001","Ready For Review","Equipment - Includes Pumps & Tanks","0","2875","MME"],["CWP-2875-PPI-AGP-001","Initialized","A/G Pipe","","2875","PPI"],["CWP-2875-SSS-MSE-001","Ready For Review","Misc Steel","","2875","SSS"],["CWP-4212-AAR-RSD-001","Approved","Building Roofing and Siding - Steam Boiler Building Train 1","0","4212","AAR"],["CWP-4212-MME-EQU-001","Initialized","Steam Boiler Vendor Equipment","","4212","MME"],["CWP-4212-MME-EQU-002","Initialized","Miscellaneous Equipment","","4212","MME"],["CWP-4212-PPI-AGP-002","Initialized","A/G Pipe","","4212","PPI"],["CWP-4212-SSS-STR-001","Ready For Review","Steel Structure Erection & Installation - Steam Boiler Building Train 1","","4212","SSS"],["CWP-4214-AAR-RSD-001","Approved","Steam Boiler Building Train 2 - Roofing, Siding and Doors Installation","0","4214","AAR"],["CWP-4214-MME-EQU-001","Initialized","Steam Boiler Vendor Equipment","","4214","MME"],["CWP-4214-MME-EQU-002","Initialized","Miscellaneous Equipment","","4214","MME"],["CWP-4214-PPI-AGP-002","Initialized","A/G Pipe","","4214","PPI"],["CWP-4250-SSS-STR-001","Ready For Review","Pipe Rack","","4250","SSS"],["CWP-4250-PPI-AGP-002","In Development","Pipe Rack Interconnect Piping Insulation","","4250","PPI"],["CWP-4250-PPI-AGP-001","In Development","Pipe Rack Interconnect Piping","","4250","PPI"],["CWP-4251-SSS-STR-001","Ready For Review","Pipe Rack","","4251","SSS"],["CWP-4251-PPI-AGP-002","In Development","Pipe Rack Interconnect Piping Insulation","","4251","PPI"],["CWP-4251-PPI-AGP-001","In Development","Pipe Rack Interconnect Piping","","4251","PPI"],["CWP-4252-SSS-STR-001","Approved","Pipe Rack","0","4252","SSS"],["CWP-4252-PPI-AGP-002","In Development","Pipe Rack Interconnect Piping Insulation","","4252","PPI"],["CWP-4252-PPI-AGP-001","In Development","Pipe Rack Interconnect Piping","","4252","PPI"],["CWP-4254-SSS-STR-001","Approved","Pipe Rack","0","4254","SSS"],["CWP-4254-PPI-AGP-002","In Development","Pipe Rack Interconnect Piping Insulation","","4254","PPI"],["CWP-4254-PPI-AGP-001","In Development","Pipe Rack Interconnect Piping","","4254","PPI"],["CWP-4255-SSS-STR-001","Approved","Pipe Rack","0","4255","SSS"],["CWP-4255-PPI-AGP-002","In Development","Pipe Rack Interconnect Piping Insulation","","4255","PPI"],["CWP-4255-PPI-AGP-001","In Development","Pipe Rack Interconnect Piping","","4255","PPI"],["CWP-4256-SSS-STR-001","Ready For Review","Pipe Rack","","4256","SSS"],["CWP-4256-PPI-AGP-002","In Development","Pipe Rack Interconnect Piping Insulation","","4256","PPI"],["CWP-4256-PPI-AGP-001","In Development","Pipe Rack Interconnect Piping","","4256","PPI"],["CWP-4257-SSS-STR-001","Ready For Review","Pipe Rack","","4257","SSS"],["CWP-4257-PPI-AGP-002","In Development","Pipe Rack Interconnect Piping Insulation","","4257","PPI"],["CWP-4257-PPI-AGP-001","In Development","Pipe Rack Interconnect Piping","","4257","PPI"],["CWP-4258-SSS-STR-001","Ready For Review","Pipe Rack","","4258","SSS"],["CWP-4258-PPI-AGP-002","In Development","Pipe Rack Interconnect Piping Insulation","","4258","PPI"],["CWP-4258-PPI-AGP-001","In Development","Pipe Rack Interconnect Piping","","4258","PPI"],["CWP-4301-SSS-MSE-003","Initialized","Pipe Rack","","4301","SSS"],["CWP-4301-SSS-STR-003","Ready For Review","Pipe Rack","","4301","SSS"],["CWP-4301-MME-EQR-001","Initialized","Equipment  - Rotating Equipment","","4301","MME"],["CWP-4301-MME-EQS-001","Initialized","Equipment  - Static Equipment","","4301","MME"],["CWP-4301-PPI-AGP-001","Initialized","A/G Pipe","","4301","PPI"],["CWP-4301-PPI-AGP-003","Initialized","A/G Pipe (FW Elements)","","4301","PPI"],["CWP-4301-PPI-AGP-004","In Development","Pipe Rack Interconnect Piping","","4301","PPI"],["CWP-5110-PPI-AGP-001","Initialized","A/G Pipe","","5110","PPI"],["CWP-5110-PPI-AGP-003","Initialized","A/G Pipe (FW Elements)","","5110","PPI"],["CWP-5120-AAR-RSD-002","Approved","Architectural- Warehouse Building and Office Installation","0","5120","AAR"],["CWP-5120-AAR-RSD-003","Approved","Process Plant Maintenance Workshop & Office - Building Exterior Installation","0","5120","AAR"],["CWP-5120-MME-HVC-001","Initialized","HVAC (Duct work, air handling units, and other HVAC equipment)","","5120","MME"],["CWP-5120-PPI-AGP-003","Initialized","A/G Pipe (FW Elements)","","5120","PPI"],["CWP-5120-PPI-FPS-001","Initialized","Fire Protection System","","5120","PPI"],["CWP-5120-SSS-STR-001","Approved","Steel Structure Installation - Workshop","0","5120","SSS"],["CWP-5120-SSS-STR-002","In Development","Steel Structure -Warehouse Site Erection","0","5120","SSS"],["CWP-2101-SSS-MCO-001","Issued","Module carryover work inside building (Steel)","","2101","SSS"],["CWP-2101-PPI-AGP-007","Issued","A/G Pipe - Inside Building","0","2101","PPI"],["CWP-2102-PPI-AGP-006","Initialized","A/G Pipe - Inside Building","","2102","PPI"],["CWP-2101-SSS-STR-003","Issued","Steel Structure- Pipe Rack","0","2101","SSS"],["CWP-2102-SSS-STR-003","Initialized","Steel Structure- Pipe Rack","","2102","SSS"],["CWP-2202-JIC-IIN-002","Initialized","Instrument Field Installation - Shelton Scope","","2202","JIC"],["CWP-2301-MME-MIN-002","Initialized","Pipe Rack to Module Interconnect","","2301","MME"],["CWP-2301-MME-MSE-001","Initialized","Module Setting","","2301","MME"],["CWP-2301-PPI-AGP-002","In Development","A/G pipe - Insulation","","2301","PPI"],["CWP-2301-SSS-MCO-001","Initialized","Module carryover work inside building (Structural)","","2301","SSS"],["CWP-2302-MME-MIN-002","Initialized","Pipe Rack to Module Interconnect","","2302","MME"],["CWP-2302-MME-MSE-001","Initialized","Module Setting","","2302","MME"],["CWP-2302-SSS-MCO-001","Initialized","Module carryover work inside building (Structural)","","2302","SSS"],["CWP-2601-MME-MIN-002","Initialized","Pipe Rack to Module Interconnect","","2601","MME"],["CWP-2601-MME-MSE-001","Ready For Review","Module Setting","","2601","MME"],["CWP-2601-PPI-MCO-001","In Development","Module carryover work inside building (Pipe) - JORDPROXA","","2601","PPI"],["CWP-2601-SSS-MCO-001","Initialized","Module carryover work - Removal of Transport Supports, Sea Fastening, Grillage and Temp Pipe Supports","","2601","SSS"],["CWP-2602-MME-MIN-002","Initialized","Pipe Rack to Module Interconnect","","2602","MME"],["CWP-2602-MME-MSE-001","Initialized","Module Setting","","2602","MME"],["CWP-2602-SSS-MCO-001","Initialized","Module carryover work inside building (Structural)","","2602","SSS"],["CWP-2872-MME-HVC-001","Initialized","HVAC (Duct work, air handling units, and other HVAC equipment)","","2872","MME"],["CWP-2872-PPI-AGP-002","In Development","A/G Pipe - Insulation","","2872","PPI"],["CWP-2872-PPI-AGP-003","Initialized","A/G Pipe (FW Elements Including Hydrants and Hose Stations)","","2872","PPI"],["CWP-4212-PPI-AGP-001","Initialized","A/G Pipe","","4212","PPI"],["CWP-4212-PPI-AGP-003","Initialized","A/G Pipe (FW Elements Including Hydrants and Hose Stations)","","4212","PPI"],["CWP-4212-PPI-UGP-001","Initialized","Under Ground Piping","","4212","PPI"],["CWP-4212-SSS-MSE-001","Initialized","Miscellaneous Steel","","4212","SSS"],["CWP-4214-PPI-AGP-001","Initialized","A/G Pipe","","4214","PPI"],["CWP-4214-PPI-AGP-003","Initialized","A/G Pipe (FW Elements Including Hydrants and Hose Stations)","","4214","PPI"],["CWP-4214-PPI-UGP-001","Initialized","Under Ground Piping","","4214","PPI"],["CWP-4214-SSS-MSE-001","Initialized","Miscellaneous Steel","","4214","SSS"],["CWP-4301-PPI-AGP-005","In Development","Pipe Rack Interconnect Piping Insulation","","4301","PPI"],["CWP-5110-MME-HVC-001","Initialized","HVAC (Duct work, air handling units, and other HVAC equipment)","","5110","MME"],["CWP-4214-SSS-STR-001","In Development","Steel Structure Erection & Installation - Steam Boiler Building Train 2","","4214","SSS"],["CWP-2201-PPI-AGP-005","Approved","A/G Piping - Outside Building (Including Pipe Rack Interconnects)","0","2201","PPI"],["CWP-2202-PPI-AGP-005","Initialized","A/G Piping - Outside Building (Including Pipe Rack Interconnects)","","2202","PPI"],["CWP-2301-PPI-AGP-003","Ready For Review","A/G Pipe - Inside Building","","2301","PPI"],["CWP-2302-PPI-AGP-003","Initialized","A/G Pipe - Inside Building","","2302","PPI"],["CWP-2801-PPI-UGP-001","Initialized","Under Ground Piping","","2801","PPI"],["CWP-2875-PPI-AGP-002","Initialized","A/G pipe - Insulation","","2875","PPI"],["CWP-5120-PPI-AGP-002","Initialized","A/G Pipe - Outside Building","","5120","PPI"],["CWP-2701-PPI-FPS-001","Initialized","Fire Protection Services","","2701","PPI"],["CWP-2201-MME-MSE-002","Ready For Review","Shelton Platforms Pre-Assembly and Installation","","2201","MME"],["CWP-2201-SSS-STR-003","Ready For Review","Steel Structure - Pipe Rack Module Setting","","2201","SSS"],["CWP-2202-MME-MSE-002","Initialized","Shelton Platforms Pre-Assembly and Installation","","2202","MME"],["CWP-2801-MME-HVC-001","Initialized","E-Room HVAC and other HVAC Systems","","2801","MME"],["CWP-4212-MME-HVC-001","Initialized","E-Room HVAC and other HVAC Systems","","4212","MME"],["CWP-4214-MME-HVC-001","Initialized","E-Room HVAC and other HVAC Systems","","4214","MME"],["CWP-2501-EEE-EEQ-002","Initialized","Electrical Equipment - Jord Proxa Area","","2501","EEE"],["CWP-2501-MME-EQU-001","Ready For Review","Equipment - Modules","","2501","MME"],["CWP-2501-MME-EQU-002","Initialized","Equipment - Carbonation Building","","2501","MME"],["CWP-2501-MME-MIN-002","Initialized","Pipe Rack to Module Interconnect","","2501","MME"],["CWP-2501-MME-MSE-001","Initialized","Module Setting","","2501","MME"],["CWP-2501-PPI-AGP-001","In Development","A/G Piping - Outside Building","","2501","PPI"],["CWP-2501-PPI-AGP-002","Ready For Review","A/G Piping - Jord Proxa Area","","2501","PPI"],["CWP-2501-PPI-AGP-003","In Development","A/G Pipe - FW Element Including Hydrants and Hose Stations","","2501","PPI"],["CWP-2501-PPI-AGP-004","In Development","A/G pipe - Insulation","","2501","PPI"],["CWP-2501-PPI-MCO-001","In Development","Module carryover work inside building (Pipe)","","2501","PPI"],["CWP-2501-PPI-UGP-001","In Development","Under Ground Piping","","2501","PPI"],["CWP-2501-SSS-MCO-001","Initialized","Module carryover work - Removal of Transport Supports, Sea Fastening, Grillage and Temp Pipe Supports","","2501","SSS"],["CWP-2501-SSS-MSE-001","Initialized","Misc Steel","","2501","SSS"],["CWP-2501-SSS-STR-001","Initialized","Steel Structure - Includes Equipment Ladders and Platforms","","2501","SSS"],["CWP-2501-SSS-STR-002","Initialized","Steel Structure - Jord Proxa Area","","2501","SSS"],["CWP-2502-EEE-MCO-001","Initialized","Module carryover work inside building (Electrical and Instrumentation)","","2502","EEE"],["CWP-2502-MME-EQU-001","Initialized","Equipment - Modules","","2502","MME"],["CWP-2502-MME-EQU-002","Initialized","Equipment - Carbonation Building","","2502","MME"],["CWP-2502-MME-MIN-002","Initialized","Pipe Rack to Module Interconnect","","2502","MME"],["CWP-2502-MME-MSE-001","Initialized","Module Setting","","2502","MME"],["CWP-2502-PPI-AGP-001","Initialized","A/G Piping - Outside Building","","2502","PPI"],["CWP-2502-PPI-AGP-002","Initialized","A/G Piping - Jord Proxa Area","","2502","PPI"],["CWP-2502-PPI-AGP-003","Initialized","A/G Pipe - FW Element Including Hydrants and Hose Stations","","2502","PPI"],["CWP-2502-PPI-AGP-004","Initialized","A/G pipe - Insulation","","2502","PPI"],["CWP-2502-PPI-MCO-001","Initialized","Module carryover work inside building (Pipe)","","2502","PPI"],["CWP-2502-PPI-UGP-001","Initialized","Under Ground Piping","","2502","PPI"],["CWP-2502-SSS-MCO-001","Initialized","Module carryover work - Removal of Transport Supports, Sea Fastening, Grillage and Temp Pipe Supports","","2502","SSS"],["CWP-2502-SSS-MSE-001","Initialized","Misc Steel","","2502","SSS"],["CWP-2502-SSS-STR-001","Initialized","Steel Structure - Includes Equipment Ladders and Platforms","","2502","SSS"],["CWP-2502-SSS-STR-002","Initialized","Steel Structure - Jord Proxa Area","","2502","SSS"],["CWP-2101-PPI-MCO-001","Issued","Module carryover work inside building (Pipe) - Eurodia","0","2101","PPI"],["CWP-2102-PPI-MCO-001","Initialized","Module carryover work inside building (Pipe) - Eurodia","","2102","PPI"],["CWP-2201-PPI-MCO-001","Issued","Module carryover work inside building (Pipe) - Shelton","0","2201","PPI"],["CWP-2202-PPI-MCO-001","Initialized","Module carryover work inside building (Pipe) - Shelton","","2202","PPI"],["CWP-2301-PPI-MCO-001","In Development","Module carryover work inside building (Pipe) - JORDPROXA","","2301","PPI"],["CWP-2302-PPI-MCO-001","Initialized","Module carryover work inside building (Pipe) - JORDPROXA","","2302","PPI"],["CWP-2102-MME-MSE-002","Initialized","Eurodia Platforms Pre-Assembly and Installation","","2102","MME"],["CWP-2101-MME-MCO-001","Issued","Module Carryover Work - Mechanical","0","2101","MME"],["CWP-2101-MME-MSE-002","Issued","Eurodia Platforms Pre-Assembly and Installation","0","2101","MME"],["CWP-2202-SSS-STR-003","Initialized","Steel Structure - Pipe Rack Module Setting","","2202","SSS"],["CWP-2602-PPI-MCO-001","Initialized","Module carryover work inside building (Pipe) - JORDPROXA","","2602","PPI"],["CWP-2102-MME-MCO-001","Initialized","Module Carryover Work - Mechanical","","2102","MME"],["CWP-2101-SSS-STR-004","Ready For Review","Pipe Rack Steel Legs Installation","","2101","SSS"],["CWP-2102-SSS-STR-004","Initialized","Pipe Rack Steel Legs Installation","","2102","SSS"],["CWP-4250-SSS-STR-002","Ready For Review","Pipe Rack Steel Legs Installation","","4250","SSS"],["CWP-4251-SSS-STR-002","Ready For Review","Pipe Rack Steel Legs Installation","","4251","SSS"],["CWP-4252-SSS-STR-002","Ready For Review","Pipe Rack Steel Legs Installation","","4252","SSS"],["CWP-4254-SSS-STR-002","Ready For Review","Pipe Rack Steel Legs Installation","","4254","SSS"],["CWP-4255-SSS-STR-002","Ready For Review","Pipe Rack Steel Legs Installation","","4255","SSS"],["CWP-4256-SSS-STR-002","Ready For Review","Pipe Rack Steel Legs Installation","","4256","SSS"],["CWP-4257-SSS-STR-002","Ready For Review","Pipe Rack Steel Legs Installation","","4257","SSS"],["CWP-4258-SSS-STR-002","Ready For Review","Pipe Rack Steel Legs Installation","","4258","SSS"],["CWP-4301-SSS-STR-002","Ready For Review","Pipe Rack Steel Legs Installation","","4301","SSS"],["CWP-2301-MME-MIN-001","Initialized","Module interconnection inside building - Piping","","2301","MME"],["CWP-2302-MME-MIN-001","Initialized","Module interconnection inside building - Piping","","2302","MME"],["CWP-2502-MME-MIN-001","Initialized","Module interconnection inside building - Piping","","2502","MME"],["CWP-2601-MME-MIN-001","Initialized","Module interconnection inside building - Piping","","2601","MME"],["CWP-2602-MME-MIN-001","Initialized","Module interconnection inside building - Piping","","2602","MME"]];
 const o3Ids=new Set(o3Master.map(r=>r[0]));
 function o3Code(x){return String(x||'').trim().toUpperCase()}
-function o3Index(steps){
- const index=new Map(),byTag=new Map(),shared=new Set();
- let multi=0,other=0,blank=0;
+function uniquePackages(steps){
+ const byTag=new Map(),shared=new Set();
  for(const r of steps){
   const code=o3Code(r[3]),tag=keyOf(r[12]);
   if(!o3Ids.has(code)){
-   if(!code)blank++;
-   else if((code.match(/CWP-/g)||[]).length>1)multi++;
-   else other++;
    if(tag)shared.add(tag);
    continue;
   }
-  if(!index.has(code))index.set(code,{total:0,started:0,done:0,tasks:0,closed:0});
-  const rec=index.get(code);rec.total++;
-  if(r[8]>0&&r[7]>0&&r[7]<=r[8]+1e-8){rec.started++;if(r[7]>=r[8]-1e-8)rec.done++}
   if(tag){if(byTag.has(tag)&&byTag.get(tag)!==code)shared.add(tag);byTag.set(tag,code)}
  }
  for(const tag of shared)byTag.delete(tag);
- return {index,byTag,multi,other,blank}
+ return byTag
 }
 function lineGroups(sheets){
  const groups=new Map();
@@ -200,16 +193,16 @@ function lineGroups(sheets){
  }
  return [...groups.values()]
 }
-let sharedRC=null,plannedLines=[];
+let tagPackages=new Map(),plannedLines=[];
 async function getLines(){
  const {data,error}=await sb().from('fc_piping_estimates').select('area,material,line_detail').eq('project_id',pid).order('area');
  if(error)throw error;
  return data.flatMap(x=>(x.line_detail||[]).map(([l,r,n])=>[x.area,l,r,x.material,n]))
 }
-async function latestCut(){
+async function loadTagPackages(){
  const {data,error}=await sb().from('fc_cm6003_cuts').select('rc').not('rc','is',null).order('id',{ascending:false}).limit(1);
  if(error)throw error;
- return data[0]?.rc||null
+ return uniquePackages(data[0]?.rc?.list||[])
 }
 function tasksFromSheet(a){
  const h=a[0],col=k=>h.indexOf(k),tasks=Object.create(null);
@@ -227,23 +220,18 @@ function tasksFromSheet(a){
 async function updateFiles(files,seq){
  if(!admin()||!smartQuality()||seq!==generation)return;
  guard();
- if(!window.XLSX||!files.length||files.length>2)throw Error('Elegí el parte RC, Smart o ambos Excel.');
+ if(!window.XLSX||files.length!==1)throw Error('Elegí un Excel de Smart Completions.');
  const {data,error}=await sb().from('fc_cm6003_cuts').select('id').order('id',{ascending:false}).limit(1);
  if(error)throw error;
- let rc=null,tasks=null;
- for(const file of files){
+ const file=files[0];
   const bytes=await file.arrayBuffer(),opts={type:'array'},names=XLSX.read(bytes,{...opts,bookSheets:true}).SheetNames;
-  const part=names.includes('AVANCE RC'),name=part?'AVANCE RC':names.find(n=>/exported from sc/i.test(n))||names[0];
+  const name=names.find(n=>/exported from sc/i.test(n))||names[0];
   const sheet=XLSX.read(bytes,{...opts,dense:true,sheets:[name],cellText:false}).Sheets[name];
   const a=XLSX.utils.sheet_to_json(sheet,{header:1,blankrows:true,defval:null});
-  if(part&&!rc){rc=parseRC(a);rc.name=file.name}
-  else if(!part&&!tasks)tasks=tasksFromSheet(a);
-  else throw Error('Elegí un solo archivo de cada tipo.')
- }
+  const tasks=tasksFromSheet(a);
  if(seq!==generation)return;
  guard();
  const msg=[];
- if(rc)msg.push('Parte '+rc.date+' · '+rc.list.length+' pasos'+(sharedRC&&rc.date<sharedRC.date?' · ATENCIÓN, anterior al vigente':''));
  if(tasks){
   const sc=rows.filter(r=>r.sc),matches=sc.filter(r=>tasks[r.data['Task ID']]?.[0]===r.data.TAG);
   if(matches.length!==sc.length||matches.length!==Object.keys(tasks).length)throw Error('El maestro de Smart cambió. Revisá los Task ID y TAG de CM6003 antes de actualizar.');
@@ -251,17 +239,17 @@ async function updateFiles(files,seq){
   msg.push('Smart · '+sc.length+' ITR · '+changes.length+' cambios · '+changes.filter(r=>closed(r.data)).length+' reaperturas')
  }
  if(!confirm(msg.join('\n')+'\n¿Actualizar CM6003 para todos los usuarios?'))return;
- const result=await sb().rpc('fc_cm6003_refresh',{p_tasks:tasks,p_rc:rc,p_last:data[0]?.id||0});
+ const result=await sb().rpc('fc_cm6003_refresh',{p_tasks:tasks,p_rc:null,p_last:data[0]?.id||0});
  if(result.error)throw result.error;
  if(seq!==generation)return;
  alert('Actualización guardada.'+(tasks?' Estados modificados en Smart dentro de FLECAP · '+result.data:''));
  await open(group,view)
 }
 function uploadControl(){
- if(!admin()||!smartQuality()||!['Avance RC','Resumen','ITR'].includes(view))return;
+ if(!admin()||!smartQuality()||!['Resumen','ITR'].includes(view))return;
  const seq=generation,label=document.createElement('label');
  label.style.cssText='display:block;padding:10px 0;cursor:pointer';
- label.innerHTML='Actualizar CM6003 · Smart y/o parte RC <input type="file" multiple accept=".xlsx,.xlsm">';
+ label.innerHTML='Actualizar CM6003 · Smart Completions <input type="file" accept=".xlsx,.xlsm">';
  const input=label.querySelector('input');
  input.onchange=async()=>{input.disabled=true;try{await updateFiles([...input.files],seq)}catch(e){alert(e.message)}finally{input.disabled=false;input.value=''}};
  id('fcBody').prepend(label)
@@ -314,25 +302,23 @@ function linePanel(host){
   if(local){const b=document.createElement('button');b.textContent='Ver copia local';b.onclick=()=>{data=local;drawLines()};el.querySelector('.fcBar').append(b)}
  }).catch(()=>{if(local){data=local;drawLines();notice.prepend('Sin conexión · Copia local · ')}else notice.textContent='No se pudo consultar el cómputo compartido.'}).finally(()=>file.disabled=false)
 }
-function o3Panel(host,mode,rc,change){
- const pipe=mode==='pipe',master=pipe?o3Master.filter(x=>x[5]==='PPI'):o3Master;
- const {index,byTag,multi,other,blank}=o3Index(rc?.list||[]);
+function o3Panel(host,mode,change){
+ const pipe=mode!=='itr',master=mode==='pipe'?o3Master.filter(x=>x[5]==='PPI'):o3Master;
+ const index=new Map(),byTag=tagPackages;
  const link=d=>byTag.get(keyOf(d.TAG));
  if(!pipe)for(const r of rows)if(r.sc){
-  const rec=index.get(link(r.data));if(rec){rec.tasks++;if(closed(r.data))rec.closed++}
+  const code=link(r.data);if(!code)continue;
+  if(!index.has(code))index.set(code,{tasks:0,closed:0});
+  const rec=index.get(code);rec.tasks++;if(closed(r.data))rec.closed++
  }
  const box=document.createElement('section');
  box.style.margin='10px 0';
- const active=[...index.values()].filter(x=>x.started);
- const count=master.filter(x=>index.has(x[0])).length;
- box.innerHTML='<div style="padding:10px;border:1px solid #42708b;border-radius:8px"><b>O3 · 12/12/2026 · '+master.length+' CWP'+(pipe?' de Piping':'')+'</b> · '+(rc?count+' con pasos de asignación única · Parte '+esc(rc.date):'Sin parte RC local')+
- (mode==='exec'&&rc?'<p>'+active.length+' CWP con avance registrado · '+active.filter(x=>x.tasks>x.closed).length+' con ITR sin cierre por TAG · '+active.filter(x=>!x.tasks).length+' sin cruce con Smart</p>':'')+
- (pipe?'<p>Referencia por paquete. Las juntas y pulgadas no tienen asignación CWP confirmada.</p>':'<p>ITR por TAG individual vinculado a un único CWP del parte. El cierre corresponde al TAG, no al paquete.</p>')+
- (rc&&!pipe?'<small>Pasos fuera del cruce · '+blank+' sin código · '+multi+' compartidos · '+other+' sin coincidencia en O3</small>':'')+
+ box.innerHTML='<div style="padding:10px;border:1px solid #42708b;border-radius:8px"><b>O3 · 12/12/2026 · '+master.length+' CWP'+(mode==='pipe'?' de Piping':'')+'</b>'+
+ (mode==='catalog'?'':pipe?'<p>Referencia por paquete. Las juntas y pulgadas no tienen asignación CWP confirmada.</p>':'<p>Referencia histórica de CWP por TAG. El cierre corresponde al TAG, no al paquete.</p>')+
  '<details><summary style="cursor:pointer;padding:8px 0">Consultar paquetes y filtrar'+(mode==='exec'||pipe?' el listado':'')+'</summary><div class="fcBar"></div><div class="fcScroll" style="max-height:285px;overflow:auto"></div></details></div>';
  host.prepend(box);
  const bar=box.querySelector('.fcBar'),out=box.querySelector('.fcScroll');
- const fields=pipe?[[4,'CWA'],[0,'CWP']]:[[4,'CWA'],[5,'disciplina'],[0,'CWP']];
+ const fields=mode==='pipe'?[[4,'CWA'],[0,'CWP']]:[[4,'CWA'],[5,'disciplina'],[0,'CWP']];
  const controls=fields.map(([i,label])=>{
   const el=document.createElement('select');el.setAttribute('aria-label',label);el.style.maxWidth='100%';bar.append(el);
   el.add(new Option('Todo · '+label,''));for(const v of [...new Set(master.map(r=>r[i]))].sort())el.add(new Option(v,v));return el
@@ -341,9 +327,9 @@ function o3Panel(host,mode,rc,change){
  function update(){
   const match=r=>fields.every(([i],n)=>!controls[n].value||r[i]===controls[n].value);
   const list=master.filter(match);selected=controls.some(el=>el.value)?new Set(list.map(x=>x[0])):null;
-  out.innerHTML='<table><thead><tr>'+['CWP','Estado O3','Rev.','Descripción','Pasos con avance / total','Completos',...(pipe?[]:['ITR cerrados / total por TAG'])].map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+list.map(([code,status,desc,rev])=>{
+  out.innerHTML='<table><thead><tr>'+['CWP','Estado O3','Rev.','Descripción',...(pipe?[]:['ITR cerrados / total por TAG'])].map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+list.map(([code,status,desc,rev])=>{
    const x=index.get(code);
-   return '<tr>'+[code,status,rev||'—',desc,x?x.started+' / '+x.total:'—',x?x.done:'—',...(pipe?[]:[x?.tasks?x.closed+' / '+x.tasks:'—'])].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'
+   return '<tr>'+[code,status,rev||'—',desc,...(pipe?[]:[x?.tasks?x.closed+' / '+x.tasks:'—'])].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'
   }).join('')+'</tbody></table>';
   box.querySelector('summary').textContent='Paquetes O3 · '+list.length+' de '+master.length+(selected?' · Filtro activo':'');
  }
@@ -357,96 +343,10 @@ function o3Panel(host,mode,rc,change){
  box.querySelector('details').ontoggle=()=>{if(!out.firstChild)update()};
  return {accept:code=>!selected||selected.has(o3Code(code)),link}
 }
-function o3Local(){if(sharedRC)return sharedRC;try{return JSON.parse(localStorage.getItem('fc.rc.1.'+pid+'.'+user))}catch{return null}}
-function parseRC(a){
- const h=a[4]||[],days=[];
- if(h[0]!=='ID'||h[11]!=='Tipo'||!String(h[18]).includes('CWP'))throw Error('Revisá los encabezados de AVANCE RC en la fila 5.');
- h.forEach((v,j)=>{if(j>=19&&v==='Cant.'&&Number.isFinite(a[2][j]))days.push(j)});
- const ids=new Set(),list=[];let last=0,item;
- for(const r of a.slice(5)){
-  if(!r[0]&&!r[11])continue;
-  const [id,, ,code,desc,u,,,step,name,,type,total,n,credit,check,,,cwp]=r;
-  if(!id||ids.has(id)||!['ITEM','PASO'].includes(type)||!Number.isFinite(credit))throw Error('ID repetido, tipo inválido o fórmula sin calcular en '+id+'. Recalculá y guardá el Excel.');
-  ids.add(id);
-  if(type==='ITEM'){item=r;continue}
-  if(!item||item[3]!==code||![total,n].every(Number.isFinite))throw Error('Revisá cantidades y agrupación de '+id);
-  for(const j of days)if(Number.isFinite(r[j])&&r[j]!==0)last=Math.max(last,a[2][j]);
-  const tag=String(desc).split('|')[0].trim();
-  list.push([id,code,desc,cwp,step,name,u,n,total,credit,item[14],check,total===1&&/^\d{4}-[A-Z]+-\d+[A-Z]?$/i.test(tag)?tag:'']);
- }
- if(!list.length)throw Error('Sin pasos de construcción.');
- return {list,date:last?new Date((last-25569)*86400000).toISOString().slice(0,10):'Sin fecha diaria',items:ids.size-list.length}
-}
-function rcView(){
- const key='fc.rc.1.'+pid+'.'+user,body=id('fcBody'),seq=generation;
- let data=o3Local(),offset=0,selection=[];
- body.innerHTML='<div class="fcBar"><button>Exportar selección</button></div><p>'+(sharedRC?'Parte compartido de CM6003':data?'Parte local de este navegador':'Sin parte compartido')+'</p><div id="rcInfo"></div><div class="fcBar"><input data-fc="query" placeholder="CWP, ítem, TAG o paso" type="search"><select data-fc="query"><option>Con avance</option><option>Todos los pasos</option><option>Sin avance</option><option>Falta identificar TAG</option><option>ITR abiertos del TAG</option><option>Revisar cantidades</option></select></div><div id="rcTable"></div>';
- const search=body.querySelector('input'),filter=body.querySelector('select');
- const pct=x=>(100*x).toLocaleString('es-AR',{maximumFractionDigits:2})+' %';
- let packages=o3Panel(body,'rc',data,()=>{offset=0;draw()});
- const rcSearch=new WeakMap(),rcStats=new Map();
- const cols=['ID','CWP','Ítem','Descripción','Paso','Ejecutado','Total','Unidad','Físico','Aporte RC','RC ítem','Construcción','TAG individual','ITR cerrados / total del TAG','Calidad del TAG','Control'];
- function draw(){
-  if(!data){id('rcInfo').textContent='Falta cargar el parte con AVANCE RC.';return}
-  const term=keyOf(search.value),f=filter.selectedIndex;
-  selection=[];
-  for(const r of data.list){
-   const [code,item,desc,cwp,step,name,u,n,total,credit,acc,check,tag]=r;
-   if(!packages.accept(cwp))continue;
-   if(term){
-    if(!rcSearch.has(r))rcSearch.set(r,keyOf(r.join(' ')));
-    if(!rcSearch.get(r).includes(term))continue;
-   }
-   const k=keyOf(tag);
-   if(!rcStats.has(k)){
-    const tasks=tag?taskIndex.get(k)||[]:[],done=tasks.filter(closed).length;
-    rcStats.set(k,{tasks,done,unknown:tasks.some(t=>!keyOf(t['Estado SC']))});
-   }
-   const {tasks,done,unknown}=rcStats.get(k);
-   const invalid=total<=0||n<0||n>total+1e-8;
-   const quality=!tag?'Sin cruce':!tasks.length?'Sin ITR asociado':unknown?'Revisar estado SC':done===tasks.length?'Finalizada':'ITR abiertos';
-   if(![n>0,true,n===0,!tag&&n>0,quality==='ITR abiertos'&&n>0,invalid||check][f])continue;
-   selection.push([code,cwp,item,desc,step+' · '+name,n,total,u,total>0?pct(n/total):'—',pct(credit),pct(acc),invalid?'Revisar':n===0?'Pendiente':n>=total-1e-8?'Completa':'En ejecución',tag||'—',tasks.length?done+' / '+tasks.length:'—',quality,invalid?'Revisar cantidad':check||(!tag?'Falta identificar TAG':n>0&&quality==='ITR abiertos'?'Revisar ITR aplicables':'')]);
-  }
-  id('rcInfo').innerHTML='<strong>'+esc(data.name)+' · Última carga diaria '+esc(data.date)+'</strong><p>'+data.items+' ítems · '+data.list.length+' pasos · '+data.list.filter(r=>r[7]>0).length+' con avance. El físico corresponde a cada paso. El RC del ítem se repite y no se suma. Los ITR corresponden al TAG completo, sin asignación automática al paso. Las fechas históricas pueden ser provisorias.</p>';
-  const out=id('rcTable');
-  out.innerHTML='<p>'+selection.length+' pasos · Página '+(offset/50+1)+' <button '+(!offset?'disabled':'')+'>Anterior</button> <button '+(offset+50>=selection.length?'disabled':'')+'>Siguiente</button></p><div class="fcScroll" style="overflow:auto;max-height:50vh"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+selection.slice(offset,offset+50).map(r=>'<tr>'+r.map((v,i)=>'<td style="'+([3,4].includes(i)?'white-space:normal;min-width:200px;':'')+(i===15&&v?'color:#a74a10;font-weight:600':'')+'">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
-  out.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{offset+=i?50:-50;draw()})
- }
- search.oninput=filter.onchange=()=>{offset=0;draw()};
- body.querySelector('button').onclick=()=>{
-  if(!selection.length||!window.XLSX)return;
-  const book=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([cols,...selection]),'Construcción y Calidad');
-  XLSX.writeFile(book,'CM6003_RC_'+data.date+'.xlsx')
- };
- draw()
-}
-
-function executiveRC(punch){
- let rc;
- rc=o3Local();
- const steps=Array.isArray(rc?.list)?rc.list:null;
- const valid=(steps||[]).filter(r=>r[8]>0&&r[7]>=0&&r[7]<=r[8]+1e-8);
- const complete=valid.filter(r=>r[7]>0&&r[7]>=r[8]-1e-8);
+function executiveQuality(punch){
  const tasks=rows.filter(r=>r.sc).map(r=>r.data),done=tasks.filter(closed).length;
  const missing=tasks.filter(d=>!keyOf(d['Estado SC'])).length;
  const open=punch.filter(p=>p.data.Estado==='Abierto');
- const tags=new Map(),priority=[];
- let unidentified=0,unlinked=0;
- for(const r of complete){
-  const k=keyOf(r[12]);
-  if(!k){unidentified++;continue}
-  if(!tags.has(k))tags.set(k,{tag:r[12],count:0});
-  tags.get(k).count++;
- }
- for(const [k,x] of tags){
-  const all=taskIndex.get(k)||[];
-  if(!all.length){unlinked++;continue}
-  const pending=all.filter(d=>!closed(d));
-  if(pending.length)priority.push({...x,n:pending.length,disc:[...new Set(pending.map(d=>d.Disciplina||'Sin disciplina'))].join(', ')})
- }
- priority.sort((a,b)=>b.n-a.n||String(a.tag).localeCompare(String(b.tag)));
  const card=(label,value)=>'<div><strong>'+esc(value)+'</strong>'+label+'</div>';
  const pct=(n,t)=>t?(100*n/t).toLocaleString('es-AR',{maximumFractionDigits:1})+' %':'Sin datos';
  const classes=['A','B','C'].map(c=>c+' '+open.filter(p=>keyOf(p.data.Clase)===c.toLowerCase()).length);
@@ -456,24 +356,19 @@ function executiveRC(punch){
  @media screen{#fcPanel #fcExecutive{color:#e3eff9;background:#081e30}#fcPanel #fcExecutive .fcGrid>div{background:#10344b!important;color:#dceef9!important;border:1px solid #28536a}#fcPanel #fcExecutive strong{color:#62dfcd!important}}
  @media print{#fcPanel:has(#fcExecutive),#fcPanel #fcExecutive *{color:black!important;background:white!important;box-shadow:none!important}#fcExecutive .fcGrid{display:grid;grid-template-columns:repeat(2,1fr)}#fcExecutive tr{break-inside:avoid}#fcExecutive{font-size:10pt}}
  </style><section id="fcExecutive"><div class="fcBar">${button('Actualizar','reload')+button('Imprimir / PDF','execPDF')+button('Informe detallado','execDetail')}</div>
- <p>Consulta del ${new Date().toLocaleDateString('es-AR')} · ${steps?(sharedRC?'Parte compartido ':'Parte local ')+esc(rc.name)+' · Última carga diaria '+esc(rc.date):'Sin parte RC en este navegador'}</p>
- <div class="fcGrid">${card('ITR cerrados en Smart',pct(done,tasks.length))+card('Cerrados / total de ITR',tasks.length?done+' / '+tasks.length:'Sin datos')+card('Pasos RC completos / válidos',steps?complete.length+' / '+valid.length:'—')+card('Punch abiertos',open.length)}</div>
+ <p>Consulta del ${new Date().toLocaleDateString('es-AR')}</p>
+ <div class="fcGrid">${card('ITR cerrados en Smart',pct(done,tasks.length))+card('Cerrados / total de ITR',tasks.length?done+' / '+tasks.length:'Sin datos')+card('Punch abiertos',open.length)}</div>
  <p>Punch abiertos por categoría · ${classes.join(' · ')}${other?' · Otros '+other:''}</p>
- <h3>Construcción y Calidad</h3>
- ${!steps?'Importá el parte para cruzar los pasos con Smart Completions.':`<p>${priority.length} TAG con al menos un paso completo e ITR sin cierre. Se consideran todos los ITR del TAG. Verificá cuáles corresponden al paso ejecutado.</p>
- ${priority.length?'<div class="fcScroll"><table><thead><tr><th>TAG</th><th>Pasos completos</th><th>ITR sin cierre</th><th>Disciplina</th></tr></thead><tbody>'+priority.slice(0,5).map(x=>'<tr><td>'+esc(x.tag)+'</td><td>'+x.count+'</td><td>'+x.n+'</td><td>'+esc(x.disc)+'</td></tr>').join('')+'</tbody></table></div>':''}
- <p>${priority.length>5?'Se muestran los 5 TAG con más ITR sin cierre. ':''}Pasos completos sin TAG individual · ${unidentified} &nbsp; TAG con pasos completos sin ITR asociado · ${unlinked} &nbsp; Pasos excluidos por cantidades inválidas · ${steps.length-valid.length}</p>`}
- <p>${tasks.length?'ITR sin cierre · '+(tasks.length-done)+' (incluye '+missing+' sin estado).':'Sin ITR de Smart para evaluar el cierre.'} El conteo de pasos no representa avance físico ponderado.</p>
- <div class="fcBar">${button('Avance RC','rcDirect')+button('Ver ITR','execITR')}</div></section>`;
- o3Panel(id('fcExecutive'),'exec',rc);
+ <p>${tasks.length?'ITR sin cierre · '+(tasks.length-done)+' (incluye '+missing+' sin estado).':'Sin ITR de Smart para evaluar el cierre.'}</p>
+ <div class="fcBar">${button('Ver ITR','execITR')}</div></section>`;
+ o3Panel(id('fcExecutive'),'catalog');
 }
 let itrPackages=null;
 function render(){
  itrPackages=null;
- if(view==='Avance RC'&&smartQuality()){rcView();uploadControl();return}
  let html='',list=rows;
  const punch=(state.punches||[]).map(p=>({kind:'Pendiente',data:{TAG:p.tag,Punch:p.id,Clase:p.categoria,Descripción:p.descripcion,Estado:p.estado==='CERRADO'?'Cerrado':'Abierto',Responsable:p.responsable,Vencimiento:p.fecha_objetivo}}));
- if(view==='Informe ejecutivo'&&smartQuality())return executiveRC(punch);
+ if(view==='Informe ejecutivo'&&smartQuality())return executiveQuality(punch);
  if(view==='Ficha TAG')return ficha(punch);
  if(view==='Preparación de entrega'){list=readiness(punch);html='<p>Control previo del módulo activo. Se detallan registros pendientes, punch abiertos y documentos sin firma. La autorización de entrega corresponde al responsable del proyecto.</p>'}else  if(view==='Resumen'){
  let f=rows.filter(r=>r.kind==='Campo'),c=f.filter(r=>r.data.Construcción==='Completa').length,l=f.filter(r=>r.data.Calidad==='Finalizada').length;
@@ -482,9 +377,7 @@ function render(){
  html='<div class="fcGrid">'+card(smartQuality()?'Registros cerrados en Smart':'Registros realizados o presentados',stats.done+' / '+stats.total)+(scope==='quality'?card('Construcción completa',c+' / '+f.length)+card('Calidad finalizada',l+' / '+f.length)+card('Terminadas sin liberación',f.filter(r=>r.data.Construcción==='Completa'&&r.data.Calidad!=='Finalizada').length):'')+card('Punch abiertos',punch.filter(p=>p.data.Estado==='Abierto').length)+'</div><h3>Alertas del módulo</h3>';
  if(compact&&scope==='precom')html=html.replace('<h3>Alertas del módulo</h3>',precomSummary(state.tags||[])+'<h3>Alertas de Precomisionado</h3>');
  if(compact&&smartQuality()){
-  const rc=o3Local();
-  const valid=rc?.list.filter(r=>r[8]>0&&r[7]>=0&&r[7]<=r[8]+1e-8)||[];
-  html='<div class="fcGrid">'+card('ITR cerrados en Smart',stats.done+' / '+stats.total)+card('Punch abiertos',punch.filter(p=>p.data.Estado==='Abierto').length)+(rc?card('Pasos RC con avance',rc.list.filter(r=>r[7]>0).length+' / '+rc.list.length)+card('Pasos RC completos',valid.filter(r=>r[7]>=r[8]-1e-8).length):'')+'</div><p>'+(rc?(sharedRC?'Parte compartido · ':'Parte local · ')+esc(rc.name)+' · Última carga diaria '+esc(rc.date):'Sin parte de Construcción en este navegador.')+' '+button(rc?'Ver avance RC':'Importar avance RC','rcDirect')+'</p><h3>Alertas de seguimiento y campo</h3>';
+  html='<div class="fcGrid">'+card('ITR cerrados en Smart',stats.done+' / '+stats.total)+card('Punch abiertos',punch.filter(p=>p.data.Estado==='Abierto').length)+'</div><h3>Alertas de seguimiento y campo</h3>';
  }
  list=rows.concat(punch).filter(r=>alertOf(r.data))
  }else if(view==='Buscar'){
@@ -511,7 +404,7 @@ function render(){
   id('rcFrom').onchange=id('rcTo').onchange=update
  }
  if(compact&&view==='Buscar')id('fcFind').before(Object.assign(document.createElement('button'),{textContent:'Ver ficha TAG / QR',type:'button',onclick:()=>open('Inicio','Ficha TAG')}));
- if(smartQuality()&&view==='ITR')itrPackages=o3Panel(id('fcBody'),'itr',o3Local(),()=>{page=0;draw()});
+ if(smartQuality()&&view==='ITR')itrPackages=o3Panel(id('fcBody'),'itr',()=>{page=0;draw()});
  uploadControl();
  id('fcFind').oninput=()=>{page=0;filters[pid+scope+view]=id('fcFind').value;draw()};draw()
 }
@@ -598,7 +491,6 @@ dlg.onclick=async e=>{
  if(a==='execPDF')return window.print();
  if(a==='execITR'){filters[pid+scope+'ITR']='';return await open('Calidad','ITR')}
  if(a==='execDetail'){const b=q('#nav [data-page="reportes"]');if(!b||b.disabled)throw Error('Informe detallado no disponible');if(close())b.click();return}
- if(a==='rcDirect'&&smartQuality())return await open('Calidad','Avance RC');
  if(a==='qr')return await scan();
  if(a.startsWith('tag')){focusTag=selection[Number(a.slice(3))].data.TAG;return await open('Inicio','Ficha TAG')}
  if(a==='evidence'||a==='activity')return await edit(null,a==='activity'?'Campo':'Punch');
@@ -680,7 +572,7 @@ function openTracking(){
  if(section&&!id('fcPipeExtras')){
   const extra=document.createElement('div');extra.id='fcPipeExtras';
   extra.innerHTML='<iframe loading="lazy" title="Juntas y spools" src="/soldadura-rio-tinto.html?panel=1"></iframe>';
-  section.append(extra);o3Panel(extra,'pipe',o3Local());linePanel(extra)
+  section.append(extra);o3Panel(extra,'pipe');linePanel(extra)
  }
  document.body.classList.remove('flecap-mobile-menu-open');
 }
