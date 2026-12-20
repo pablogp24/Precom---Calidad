@@ -212,7 +212,7 @@ function tasksFromSheet(a){
   const v=k=>String(r[col(k)]??'').trim(),id=v('Task ID'),tag=v('Asset - Tag'),status=v('Task State');
   if(!id||!tag||tasks[id]||!['Created','Started','Submitted','Completed','Closed','Rejected'].includes(status)||!['','false','no','0'].includes(v('Was Task Cancelled?').toLowerCase()))throw Error('Revisá duplicados, estado o cancelación en Smart · '+id);
   const date=r[col('Closing Date')];
-  tasks[id]=[tag,status,typeof date==='number'?new Date((date-25569)*86400000).toISOString().slice(0,10):v('Closing Date')||null,v('Closed By')||null]
+  tasks[id]=[tag,status,typeof date==='number'?new Date((date-25569)*86400000).toISOString().slice(0,10):v('Closing Date')||null,v('Closed By')||null,v('Task Model (Name)'),v('Description'),v('Discipline (Summary)'),v('Asset - Description'),v('Physical Location - Area (Summary)').split(' - ')[0]]
  }
  if(!Object.keys(tasks).length)throw Error('Sin tareas de CM6003');
  return tasks
@@ -234,15 +234,15 @@ async function updateFiles(files,seq){
  const msg=[];
  if(tasks){
   const sc=rows.filter(r=>r.sc),matches=sc.filter(r=>tasks[r.data['Task ID']]?.[0]===r.data.TAG);
-  if(matches.length!==sc.length||matches.length!==Object.keys(tasks).length)throw Error('El maestro de Smart cambió. Revisá los Task ID y TAG de CM6003 antes de actualizar.');
+  if(matches.length!==sc.length)throw Error('El maestro de Smart cambió. Revisá los Task ID y TAG de CM6003 antes de actualizar.');
   const changes=sc.filter(r=>tasks[r.data['Task ID']][1]!==r.data['Estado SC']);
-  msg.push('Smart · '+sc.length+' ITR · '+changes.length+' cambios · '+changes.filter(r=>closed(r.data)).length+' reaperturas')
+  msg.push('Smart · '+Object.keys(tasks).length+' ITR · '+(Object.keys(tasks).length-sc.length)+' nuevos · '+changes.length+' cambios · '+changes.filter(r=>closed(r.data)).length+' reaperturas')
  }
  if(!confirm(msg.join('\n')+'\n¿Actualizar CM6003 para todos los usuarios?'))return;
  const result=await sb().rpc('fc_cm6003_refresh',{p_tasks:tasks,p_rc:null,p_last:data[0]?.id||0});
  if(result.error)throw result.error;
  if(seq!==generation)return;
- alert('Actualización guardada.'+(tasks?' Estados modificados en Smart dentro de FLECAP · '+result.data:''));
+ alert('Actualización guardada.'+(tasks?' ITR agregados o modificados en FLECAP · '+result.data:''));
  await open(group,view)
 }
 function uploadControl(){
@@ -843,8 +843,32 @@ function scPaint(){
   if(el.dataset.fcSmart!==label[1]){el.dataset.fcSmart=label[1];el.style.setProperty('--sc',label[2])}
  }
 }
+function scAssignments(records){
+ if(!smartQuality()||!Array.isArray(state.tags)||!Array.isArray(state.masters))return;
+ const tags=new Map(state.tags.map(t=>[t.tag,t])),models=new Set(state.masters.map(m=>m.id));
+ let changed=false;
+ for(const {data:d} of records){
+  const m=d.Modelo,tag=d.TAG;
+  if(!m||!tag)continue;
+  if(!models.has(m)){
+   state.masters.push({id:m,nombre:d.Registro,tipo:'ITR',etapa:'Calidad',activo:true,disciplina:(d.Disciplina||'').split(' - ')[0],nro_registro:m,procedimiento:m,origen_columna:m,checklist:[],archivo_fuente:'Smart Completions'});
+   models.add(m);changed=true
+  }
+  let t=tags.get(tag);
+  if(!t){
+   t={tag,descripcion:d.Descripción||'',cwp:d.CWP||'',iwp:'',sistema:'',subsistema:'',especialidad:d.Disciplina?.startsWith('M -')?'Mecánica (M)':d.Disciplina||'',origen:'Smart Completions',matriz:{},scIds:{}};
+   state.tags.push(t);tags.set(tag,t);changed=true
+  }
+  t.scIds??={};t.matriz??={};
+  const value=d['Estado SC']==='Closed'?1:0;
+  if(t.scIds[m]!==d['Task ID']||t.matriz[m]!==value){
+   t.scIds[m]=d['Task ID'];t.matriz[m]=value;changed=true
+  }
+ }
+ if(changed&&id('tagBoard'))renderControl()
+}
 function scAccept(records){
- scSnapshot=scSummary(records);scFailed=false;scNext=Date.now()+120000;scEpoch++;scPaint()
+ scSnapshot=scSummary(records);scAssignments(records);scFailed=false;scNext=Date.now()+120000;scEpoch++;scPaint()
 }
 async function scSync(){
  if(!permitted()||scOwner!==user){
